@@ -1,6 +1,7 @@
 package com.aquasample.usuarios.exception;
 
 import com.aquasample.usuarios.dto.ErrorResponse;
+import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -54,10 +55,18 @@ public class ManejadorErrores {
         return respuesta(HttpStatus.BAD_REQUEST, "El cuerpo de la solicitud no es valido: revisa el JSON y los valores permitidos");
     }
 
-    /** Respaldo por si dos solicitudes crean el mismo usuario o correo al mismo tiempo. */
+    /**
+     * Respaldo por si dos solicitudes crean el mismo usuario o correo al mismo tiempo (409).
+     * Cualquier otra restriccion de la base que falle es un error nuestro: se registra y responde 500.
+     */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> datoRepetido(DataIntegrityViolationException e) {
-        return respuesta(HttpStatus.CONFLICT, "El nombre de usuario o el correo ya estan registrados");
+        if (e.getCause() instanceof ConstraintViolationException violacion
+                && violacion.getKind() == ConstraintViolationException.ConstraintKind.UNIQUE) {
+            return respuesta(HttpStatus.CONFLICT, "El nombre de usuario o el correo ya estan registrados");
+        }
+        LOG.error("Restriccion de la base no cumplida", e);
+        return respuesta(HttpStatus.INTERNAL_SERVER_ERROR, "Error interno del servidor");
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
