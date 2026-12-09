@@ -1,6 +1,6 @@
 # Arquitectura de AquaSample
 
-Diagramas de la app Android, el backend y la API externa. Describen el código de `main` al 24-11-2026.
+Diagramas de la app Android, los dos microservicios y la API externa. Las secciones 1 a 6 describen el código de `main` al 24-11-2026; la 1 y la 7 incluyen el microservicio de usuarios (rama `feature/microservicio-usuarios`).
 
 - [1. Arquitectura general](#1-arquitectura-general)
 - [2. Capas MVVM de la app](#2-capas-mvvm-de-la-app)
@@ -8,6 +8,7 @@ Diagramas de la app Android, el backend y la API externa. Describen el código d
 - [4. Estados de la revisión](#4-estados-de-la-revisión)
 - [5. Estados de la sincronización](#5-estados-de-la-sincronización)
 - [6. Modelo de datos](#6-modelo-de-datos)
+- [7. Microservicio de usuarios: roles, login y permisos](#7-microservicio-de-usuarios-roles-login-y-permisos)
 
 ## 1. Arquitectura general
 
@@ -31,7 +32,16 @@ flowchart TB
         SERV --> FOTOS[/"Carpeta uploads"/]
     end
 
+    subgraph USR["Microservicio de usuarios, puerto 8081"]
+        UCTRL["AuthController, UsuarioController y RolController"] --> INT["InterceptorJwt (token)"]
+        UCTRL --> USERV["AuthService y UsuarioService"]
+        USERV --> PERF["PerfilRol y sus 4 subclases"]
+        USERV --> UJPA["UsuarioRepository y CodigoRecuperacionRepository (JPA)"]
+        UJPA --> UH2[("H2: data/usuarios")]
+    end
+
     CB <-->|"HTTP y JSON, header X-Rol al escribir"| CTRL
+    APP -.->|"Fase 2: HTTP y JSON, Authorization Bearer"| UCTRL
     CM <-->|"HTTPS y JSON"| OM["Open-Meteo Marine"]
 ```
 
@@ -39,6 +49,8 @@ La app no necesita internet para registrar muestras: todo se guarda primero en R
 El backend está separado en capas: el Controller recibe la petición, el Service aplica las reglas y el Repository guarda en H2.
 Hay dos clientes Retrofit independientes, uno para nuestro backend y otro para Open-Meteo. Si uno falla, el otro sigue funcionando.
 Las condiciones marinas se consultan en el momento y no se guardan en Room.
+El microservicio de usuarios es independiente: tiene su propio puerto (8081) y su propia base (`data/usuarios`). No comparte tablas con el de muestras; se relacionan por el código del usuario (`U1`, `U2`...), que es el `operadorId` de las muestras.
+La línea punteada es la conexión de la fase 2: hoy la app todavía usa los usuarios fijos de `DatosFicticios`.
 
 ## 2. Capas MVVM de la app
 
@@ -254,6 +266,182 @@ Son dos bases distintas: no hay clave foránea entre ellas, se relacionan por el
 `cambios_estado` es una lista de PATCH por enviar. Es una tabla aparte porque sin internet se pueden acumular varios y hay que mandarlos en orden.
 Room está en la versión 2. `MIGRACION_1_2` agrega las columnas marcadas "v2" y la tabla `cambios_estado` sin borrar muestras. La imagen no está en ninguna base, solo su ruta o nombre.
 
+## 7. Microservicio de usuarios: roles, login y permisos
+
+### Jerarquía de roles (herencia y polimorfismo)
+
+```mermaid
+classDiagram
+    direction TB
+    class PerfilRol {
+        <<abstract>>
+        +rol() Rol*
+        +nombre() String*
+        +descripcion() String*
+        +pantallaInicial() String*
+        #permisosPropios() Set~Accion~*
+        #permisosComunes() Set~Accion~
+        +permisos() Set~Accion~
+        +puede(Accion) boolean
+    }
+    class Operador {
+        +pantallaInicial() String
+        #permisosPropios() Set~Accion~
+    }
+    class Supervisor {
+        +pantallaInicial() String
+        #permisosPropios() Set~Accion~
+    }
+    class Analista {
+        +pantallaInicial() String
+        #permisosPropios() Set~Accion~
+    }
+    class Administrador {
+        +pantallaInicial() String
+        #permisosPropios() Set~Accion~
+    }
+    note for Operador "inicio: registrar muestras y consultar historial"
+    note for Supervisor "bandeja: revisar, eliminar, consultar y exportar"
+    note for Analista "dashboard: consultar y exportar"
+    note for Administrador "administracion: gestionar usuarios, consultar y exportar"
+    class Rol {
+        <<enumeration>>
+        OPERADOR
+        SUPERVISOR
+        ANALISTA
+        ADMINISTRADOR
+        +perfil() PerfilRol
+    }
+    class Accion {
+        <<enumeration>>
+        REGISTRAR_MUESTRA
+        REVISAR_MUESTRA
+        ELIMINAR_MUESTRA
+        CONSULTAR_HISTORIAL
+        EXPORTAR
+        GESTIONAR_USUARIOS
+        EDITAR_PERFIL
+    }
+    class Usuario {
+        <<entity>>
+        Long id
+        String codigo
+        String nombreUsuario
+        String correo
+        String claveHash
+        Rol rol
+        boolean activo
+        +getPerfil() PerfilRol
+    }
+    class UsuarioService {
+        +exigir(SesionUsuario, Accion) Usuario
+    }
+
+    PerfilRol <|-- Operador
+    PerfilRol <|-- Supervisor
+    PerfilRol <|-- Analista
+    PerfilRol <|-- Administrador
+    Rol --> PerfilRol : cada valor trae su perfil
+    PerfilRol ..> Accion
+    Usuario --> Rol
+    UsuarioService ..> PerfilRol : solo conoce la clase abstracta
+```
+
+**Herencia:** `PerfilRol` es abstracta y sellada (`sealed`: solo admite estas cuatro subclases). Las subclases heredan de ella los métodos `permisos()` y `puede()`, y el permiso común `EDITAR_PERFIL`.
+**Polimorfismo:** cada subclase sobrescribe `permisosPropios()` y `pantallaInicial()`. `UsuarioService` llama `usuario.getPerfil().puede(accion)` sin saber qué subclase tiene: la respuesta depende del objeto real. No hay `if` ni `switch` por rol, así que agregar un rol nuevo es crear una subclase, sin tocar el servicio.
+La base guarda solo el enum `Rol` (texto). Cada valor del enum trae su objeto `PerfilRol`, y así se pasa del dato al comportamiento.
+Las excepciones siguen la misma idea: `UsuariosException` es abstracta y cada subclase dice su código HTTP (401, 403, 404, 409 o 400).
+
+### Login y solicitud protegida
+
+```mermaid
+sequenceDiagram
+    actor U as Usuario
+    participant App
+    participant Auth as AuthController / AuthService
+    participant Int as InterceptorJwt
+    participant Serv as UsuarioService
+    participant BD as H2 usuarios
+
+    U->>App: usuario y clave
+    App->>Auth: POST /api/auth/login
+    Auth->>BD: buscar por usuario o correo
+    Auth->>Auth: BCrypt compara la clave con claveHash
+    alt Clave incorrecta o no existe
+        Auth-->>App: 401 Usuario o clave incorrectos
+    else Cuenta bloqueada
+        Auth-->>App: 403 cuenta bloqueada
+    else Correcto
+        Auth->>Auth: firma JWT (id, codigo, nombreUsuario, rol, 8 h)
+        Auth-->>App: 200 token + usuario + permisos + pantallaInicial
+    end
+
+    App->>Int: GET /api/usuarios con Authorization Bearer token
+    alt Sin token, firma inválida o vencido
+        Int-->>App: 401
+    else Token válido
+        Int->>Serv: listar(sesion)
+        Serv->>BD: cargar usuario actual
+        Serv->>Serv: perfil.puede(GESTIONAR_USUARIOS)
+        alt Bloqueado o sin permiso
+            Serv-->>App: 403
+        else Tiene permiso
+            Serv-->>App: 200 lista
+        end
+    end
+```
+
+El interceptor solo comprueba **quién** llama (401). **Qué puede hacer** (403) lo decide el servicio con el polimorfismo de roles, leyendo el rol actual desde la base: si un administrador bloquea una cuenta o le cambia el rol, se aplica en la siguiente solicitud, aunque el token sea anterior.
+
+### Recuperación de contraseña
+
+```mermaid
+stateDiagram-v2
+    [*] --> VIGENTE : POST /recuperar (6 dígitos, 15 min)
+    VIGENTE --> USADO : POST /restablecer con el código correcto
+    VIGENTE --> VIGENTE : código incorrecto (intentos + 1)
+    VIGENTE --> USADO : 5 intentos fallidos
+    VIGENTE --> USADO : se pide un código nuevo (reemplazado)
+    VIGENTE --> VENCIDO : pasan 15 minutos
+    USADO --> [*]
+    VENCIDO --> [*]
+```
+
+Solo vale el último código pedido. En modo demostración la respuesta de `/recuperar` trae el código porque no hay envío de correos; si el correo no existe responde igual, sin código.
+
+### Modelo de datos
+
+```mermaid
+erDiagram
+    USUARIOS ||--o{ CODIGOS_RECUPERACION : "usuarioId (sin clave foránea)"
+    USUARIOS |o..o{ BACKEND_MUESTRAS : "codigo = operadorId, otro microservicio"
+
+    USUARIOS {
+        Long id PK "autoincremental"
+        String codigo UK "U1, U2..."
+        String nombreUsuario UK "minúsculas"
+        String nombreCompleto
+        String correo UK "minúsculas"
+        String claveHash "BCrypt"
+        String rol
+        boolean activo
+        LocalDateTime creadoEn
+        LocalDateTime actualizadoEn
+    }
+
+    CODIGOS_RECUPERACION {
+        Long id PK
+        Long usuarioId
+        String codigo "6 dígitos"
+        LocalDateTime venceEn
+        boolean usado
+        int intentos
+        LocalDateTime creadoEn
+    }
+```
+
+`codigo` sale del id autoincremental (`"U" + id`), por eso nunca se reutiliza aunque se elimine un usuario: una muestra antigua no puede quedar apuntando a otra persona.
+
 ---
 
-Más detalle: [contrato de la API](API_CONTRATO.md) · [API externa](API_EXTERNA.md) · [instalación](INSTALACION.md) · [índice](README.md)
+Más detalle: [contrato de la API](API_CONTRATO.md) · [API de usuarios](API_USUARIOS.md) · [API externa](API_EXTERNA.md) · [instalación](INSTALACION.md) · [índice](README.md)
