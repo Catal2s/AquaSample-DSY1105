@@ -182,6 +182,27 @@ class AuthServiceTest {
     }
 
     @Test
+    void recuperar_guardaElCodigoCifradoConBCryptYNoEnClaro() {
+        when(usuarios.findByCorreoIgnoreCase("operador1@aquasample.test"))
+                .thenReturn(Optional.of(usuario("operador1", Rol.OPERADOR, "1234", true)));
+
+        RecuperarResponse r = servicio.recuperar("operador1@aquasample.test");
+
+        ArgumentCaptor<CodigoRecuperacion> guardado = ArgumentCaptor.forClass(CodigoRecuperacion.class);
+        verify(codigos).save(guardado.capture());
+        String hash = guardado.getValue().getCodigoHash();
+        assertThat(hash).startsWith("$2a$").hasSize(60).doesNotContain(r.codigo());
+        assertThat(encoder.matches(r.codigo(), hash)).isTrue();
+        assertThat(encoder.matches("000000".equals(r.codigo()) ? "111111" : "000000", hash)).isFalse();
+    }
+
+    @Test
+    void dosCodigosIgualesTienenHashesDistintos() {
+        // BCrypt usa una sal aleatoria: ni siquiera el mismo codigo produce el mismo hash.
+        assertThat(encoder.encode("123456")).isNotEqualTo(encoder.encode("123456"));
+    }
+
+    @Test
     void recuperarConCorreoInexistente_respondeIgualPeroSinCodigo() {
         when(usuarios.findByCorreoIgnoreCase(anyString())).thenReturn(Optional.empty());
         Usuario u = usuario("operador1", Rol.OPERADOR, "1234", true);

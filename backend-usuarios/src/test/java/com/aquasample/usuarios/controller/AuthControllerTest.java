@@ -11,16 +11,19 @@ import com.aquasample.usuarios.model.Rol;
 import com.aquasample.usuarios.model.Usuario;
 import com.aquasample.usuarios.security.JwtService;
 import com.aquasample.usuarios.service.AuthService;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -123,6 +126,26 @@ class AuthControllerTest {
         ResultActions r = postJson("/api/auth/registro", REGISTRO);
         esError(r, 409);
         r.andExpect(jsonPath("$.mensajes[0]").value("El nombre de usuario ya existe"));
+    }
+
+    @Test
+    void registroQueChocaConUnDatoUnicoEnLaBase_da409() throws Exception {
+        when(servicio.registrar(any())).thenThrow(new DataIntegrityViolationException("repetido",
+                new ConstraintViolationException("repetido", new SQLException("duplicado"),
+                        ConstraintViolationException.ConstraintKind.UNIQUE, "UK_CORREO")));
+        ResultActions r = postJson("/api/auth/registro", REGISTRO);
+        esError(r, 409);
+        r.andExpect(jsonPath("$.mensajes[0]").value("El nombre de usuario o el correo ya estan registrados"));
+    }
+
+    @Test
+    void otraRestriccionDeLaBase_da500YNoDiceQueEstaRepetido() throws Exception {
+        when(servicio.registrar(any())).thenThrow(new DataIntegrityViolationException("nulo",
+                new ConstraintViolationException("nulo", new SQLException("no permite NULL"),
+                        ConstraintViolationException.ConstraintKind.OTHER, "CODIGO")));
+        ResultActions r = postJson("/api/auth/registro", REGISTRO);
+        esError(r, 500);
+        r.andExpect(jsonPath("$.mensajes[0]").value("Error interno del servidor"));
     }
 
     @Test
