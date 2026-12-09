@@ -235,7 +235,7 @@ El token lleva dentro `sub` (id), `codigo`, `nombreUsuario`, `rol`, `iat` y `exp
 
 ## POST /api/auth/recuperar
 
-Pide un **código de 6 dígitos** que vence en **15 minutos**. Pedir uno nuevo invalida el anterior.
+Pide un **código de 6 dígitos** que vence en **15 minutos**. Pedir uno nuevo invalida el anterior. El servidor guarda solo el hash BCrypt del código, nunca el código en claro.
 
 **Solicitud**
 

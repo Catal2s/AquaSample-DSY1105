@@ -407,7 +407,7 @@ stateDiagram-v2
     VENCIDO --> [*]
 ```
 
-Solo vale el último código pedido. En modo demostración la respuesta de `/recuperar` trae el código porque no hay envío de correos; si el correo no existe responde igual, sin código.
+Solo vale el último código pedido. En la base se guarda solo su hash BCrypt (`codigoHash`), igual que la clave, y `/restablecer` lo compara con `passwordEncoder.matches()`. En modo demostración la respuesta de `/recuperar` trae el código porque no hay envío de correos; si el correo no existe responde igual, sin código.
 
 ### Modelo de datos
 
@@ -432,7 +432,7 @@ erDiagram
     CODIGOS_RECUPERACION {
         Long id PK
         Long usuarioId
-        String codigo "6 dígitos"
+        String codigoHash "BCrypt del código de 6 dígitos"
         LocalDateTime venceEn
         boolean usado
         int intentos

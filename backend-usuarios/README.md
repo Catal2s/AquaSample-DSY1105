@@ -62,6 +62,7 @@ El contrato completo, con JSON de ejemplo y todos los mensajes de error, está e
 ## Cómo funciona la seguridad
 
 - **Claves con BCrypt.** Solo se guarda el hash (con sal aleatoria). Ninguna respuesta incluye la clave ni el hash.
+- **Código de recuperación también con BCrypt.** La base guarda solo `codigoHash` (`$2a$...`) y `/restablecer` lo compara con `passwordEncoder.matches()`. Aunque alguien lea la tabla, no ve los códigos vigentes.
 - **Token JWT.** El login devuelve un token firmado (HMAC-SHA) con `id`, `codigo`, `nombreUsuario` y `rol`, que vence en **8 horas**. La app lo envía en `Authorization: Bearer <token>`.
 - **401 y 403.** `InterceptorJwt` valida el token en todas las rutas `/api/usuarios/**`: sin token o con token inválido o vencido responde **401**. Después el servicio carga al usuario desde la base y revisa el permiso con `perfil.puede(accion)`: si no lo tiene, o si la cuenta está bloqueada, responde **403**. Como se lee la base en cada solicitud, un bloqueo o un cambio de rol se aplica de inmediato, aunque el usuario tenga un token anterior.
 - **Reglas del administrador.** No puede cambiar su propio rol, bloquearse ni eliminarse, y siempre debe quedar al menos un administrador activo (409).
@@ -90,30 +91,44 @@ En `src/main/resources/application.properties`:
 .\mvnw.cmd test
 ```
 
-120 pruebas:
+130 pruebas:
 
 - `PerfilRolTest`: los permisos y la pantalla inicial de cada rol, usando la referencia abstracta.
 - `JwtServiceTest`: contenido del token, vencimiento a las 8 horas, token alterado, otro secreto y secreto corto.
-- `AuthServiceTest`: registro (válido, duplicado), login (correcto, clave incorrecta, usuario inexistente, bloqueado) y recuperación (código válido, vencido, usado, intentos, correo inexistente).
+- `AuthServiceTest`: registro (válido, duplicado), login (correcto, clave incorrecta, usuario inexistente, bloqueado) y recuperación (código cifrado con BCrypt, válido, vencido, usado, intentos, correo inexistente).
 - `UsuarioServiceTest`: perfil, cambio de clave, permisos de administración por rol y las reglas del administrador (incluida "siempre queda un administrador activo").
 - `AuthControllerTest`, `UsuarioControllerTest`, `RolControllerTest`: validaciones, 401, 403, 404, 409 y formato de error (MockMvc, servicios simulados).
 - `FlujoUsuariosIntegracionTest`: todo real (H2 en memoria, BCrypt, JWT): registro → login → perfil → recuperar → restablecer → login, y la administración.
+- `IntentosCodigoIntegracionTest`: contra la base H2 real, que el código quede guardado como hash BCrypt, que sirva una sola vez, que los intentos fallidos se guarden y que tras 5 intentos el código correcto ya no sirva. También que un dato repetido en la base se reconozca como restricción única (409).
 
 Las pruebas usan una base en memoria: no crean la carpeta `data/`.
 
 ## Límites conocidos
 
-- **Recuperación en modo demostración.** No hay envío de correos (los datos son ficticios), por eso con `app.recuperacion.mostrar-codigo=true` la respuesta incluye el código. Esto permite saber si un correo está registrado. **En producción va en `false`** y el código se enviaría por correo; así la respuesta es idéntica exista o no la cuenta. El código se guarda sin cifrar en la base.
+- **Recuperación en modo demostración.** No hay envío de correos (los datos son ficticios), por eso con `app.recuperacion.mostrar-codigo=true` la respuesta incluye el código, y eso permite saber si un correo está registrado. **Mitigación:** se apaga con `app.recuperacion.mostrar-codigo=false`; entonces la respuesta es idéntica exista o no la cuenta, y el código se enviaría por correo.
 - **Secreto JWT de desarrollo.** El valor de `application.properties` es solo para desarrollo y está publicado en el repositorio. En producción se entrega con la variable de entorno `JWT_SECRETO` y **nunca se versiona**:
   ```powershell
   $env:JWT_SECRETO = "un-valor-largo-y-aleatorio-de-al-menos-32-caracteres"
   .\mvnw.cmd spring-boot:run
   ```
   Si se cambia el secreto, los tokens anteriores dejan de servir.
-- **Sin cierre de sesión en el servidor.** El token vale hasta que vence; "cerrar sesión" es borrarlo en la app. Bloquear la cuenta sí corta el acceso de inmediato.
+- **Sin cierre de sesión en el servidor.** El token vale hasta que vence. **Mitigación:** el logout es borrar el token en la app, y el servicio relee al usuario en la base en cada petición, así que un bloqueo o un cambio de rol corta el acceso de inmediato aunque el token siga vigente.
 - **Eliminar usuarios.** Este servicio no sabe si un usuario tiene muestras en `backend/`. Si las tiene, conviene bloquearlo en vez de eliminarlo.
-- **Dos administradores a la vez.** Si dos administradores se bloquean mutuamente en el mismo instante, la regla "siempre queda un administrador" podría no frenarlo (no hay bloqueo de filas). Para la demo no es un caso real.
+- **Dos administradores a la vez.** Si dos administradores se bloquean mutuamente en el mismo instante, la regla "siempre queda un administrador" podría no frenarlo. **Mitigación:** se resolvería con un bloqueo pesimista en la base (`@Lock(PESSIMISTIC_WRITE)` al leer los administradores activos), para que la segunda operación espere a la primera y vea su resultado. Para la demo no es un caso real.
 - **El microservicio de muestras todavía usa `X-Rol`.** Conectar `backend/` al token es parte de la fase 2.
+
+## Actualizar desde una versión anterior
+
+El código de recuperación pasó de la columna `codigo` (texto plano) a `codigo_hash` (BCrypt). Con `ddl-auto=update`, Hibernate agrega columnas pero no borra las viejas, así que una base creada con la versión anterior queda rota:
+
+- si ya tenía códigos guardados, al iniciar falla el `ALTER TABLE` que agrega `codigo_hash` y `/api/auth/recuperar` responde 500;
+- si no tenía códigos, la columna vieja `codigo NOT NULL` sigue ahí y rechaza cada inserción.
+
+**Solución (una sola vez):** detener el servicio, borrar la carpeta `backend-usuarios/data/` y levantarlo de nuevo. Los datos son ficticios y los usuarios demo se vuelven a cargar solos.
+
+```powershell
+Remove-Item -Recurse -Force .\data
+```
 
 ## Estructura
 

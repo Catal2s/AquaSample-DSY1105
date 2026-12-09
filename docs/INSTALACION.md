@@ -63,6 +63,7 @@ Los dos pueden correr al mismo tiempo: muestras en el 8080 y usuarios en el 8081
 | Consola H2 | http://localhost:8081/h2-console (JDBC URL `jdbc:h2:file:./data/usuarios`, usuario `sa`, sin clave) |
 
 Si la base está vacía, crea los usuarios demo `operador1`, `operador2`, `supervisor1`, `analista1` y `admin1`, todos con clave `1234`. La base queda en `backend-usuarios/data` y no se sube a Git.
+Si ya lo habías levantado antes de que el código de recuperación se guardara cifrado, borra `backend-usuarios/data` una vez (ver [README del microservicio](../backend-usuarios/README.md#actualizar-desde-una-versión-anterior)).
 
 Los tokens se firman con un secreto **de desarrollo** que está en `application.properties`. Para usar otro, antes de levantarlo:
 
@@ -120,7 +121,7 @@ Backend (41 pruebas), desde la carpeta `backend`:
 .\mvnw.cmd test
 ```
 
-Microservicio de usuarios (120 pruebas), desde la carpeta `backend-usuarios`. Usan una base en memoria y no necesitan el servicio levantado:
+Microservicio de usuarios (130 pruebas), desde la carpeta `backend-usuarios`. Usan una base en memoria y no necesitan el servicio levantado:
 
 ```powershell
 .\mvnw.cmd test
