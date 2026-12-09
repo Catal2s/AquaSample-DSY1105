@@ -173,7 +173,8 @@ class AuthServiceTest {
 
         ArgumentCaptor<CodigoRecuperacion> guardado = ArgumentCaptor.forClass(CodigoRecuperacion.class);
         verify(codigos).save(guardado.capture());
-        assertThat(r.codigo()).matches("\\d{6}").isEqualTo(guardado.getValue().getCodigo());
+        assertThat(r.codigo()).matches("\\d{6}");
+        assertThat(encoder.matches(r.codigo(), guardado.getValue().getCodigoHash())).isTrue();
         assertThat(r.minutosVigencia()).isEqualTo(15);
         assertThat(guardado.getValue().getVenceEn()).isEqualTo(LocalDateTime.now(reloj).plusMinutes(15));
         assertThat(guardado.getValue().getUsuarioId()).isEqualTo(1L);
@@ -217,7 +218,7 @@ class AuthServiceTest {
         CodigoRecuperacion c = new CodigoRecuperacion();
         c.setId(10L);
         c.setUsuarioId(1L);
-        c.setCodigo(valor);
+        c.setCodigoHash(encoder.encode(valor));
         c.setCreadoEn(LocalDateTime.now(reloj));
         c.setVenceEn(LocalDateTime.now(reloj).plusMinutes(15));
         return c;

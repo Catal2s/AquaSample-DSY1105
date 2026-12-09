@@ -21,8 +21,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -125,11 +123,12 @@ public class AuthService {
         LocalDateTime ahora = LocalDateTime.now(reloj);
         CodigoRecuperacion nuevo = new CodigoRecuperacion();
         nuevo.setUsuarioId(usuarioId);
-        nuevo.setCodigo(String.format("%06d", ALEATORIO.nextInt(1_000_000)));
+        String codigo = String.format("%06d", ALEATORIO.nextInt(1_000_000));
+        nuevo.setCodigoHash(encoder.encode(codigo));
         nuevo.setCreadoEn(ahora);
         nuevo.setVenceEn(ahora.plusMinutes(minutosCodigo));
         codigos.save(nuevo);
-        return new RecuperarResponse(mensaje, minutosCodigo, mostrarCodigo ? nuevo.getCodigo() : null);
+        return new RecuperarResponse(mensaje, minutosCodigo, mostrarCodigo ? codigo : null);
     }
 
     /**
@@ -149,7 +148,7 @@ public class AuthService {
         if (codigo.estaVencido(ahora)) {
             throw new CodigoInvalidoException("El codigo vencio. Solicita uno nuevo");
         }
-        if (!iguales(codigo.getCodigo(), datos.codigo())) {
+        if (!encoder.matches(datos.codigo(), codigo.getCodigoHash())) {
             codigo.setIntentos(codigo.getIntentos() + 1);
             if (codigo.getIntentos() >= maxIntentos) {
                 codigo.setUsado(true);
@@ -164,11 +163,6 @@ public class AuthService {
         u.setClaveHash(encoder.encode(datos.nuevaClave()));
         u.setActualizadoEn(ahora);
         usuarios.save(u);
-    }
-
-    /** Comparacion en tiempo constante, para no dar pistas por el tiempo de respuesta. */
-    private static boolean iguales(String a, String b) {
-        return MessageDigest.isEqual(a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8));
     }
 
     static String normalizar(String texto) {

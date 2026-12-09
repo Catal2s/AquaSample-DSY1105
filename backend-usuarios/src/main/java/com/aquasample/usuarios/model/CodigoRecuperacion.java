@@ -9,7 +9,10 @@ import jakarta.persistence.Table;
 
 import java.time.LocalDateTime;
 
-/** Codigo de 6 digitos para restablecer la clave. Es de un solo uso, vence y admite pocos intentos. */
+/**
+ * Codigo de 6 digitos para restablecer la clave. Es de un solo uso, vence y admite pocos intentos.
+ * Igual que la clave, el codigo no se guarda en claro: solo su hash BCrypt.
+ */
 @Entity
 @Table(name = "codigos_recuperacion")
 public class CodigoRecuperacion {
@@ -22,8 +25,9 @@ public class CodigoRecuperacion {
     @Column(nullable = false)
     private Long usuarioId;
 
-    @Column(nullable = false, length = 6)
-    private String codigo;
+    /** Hash BCrypt del codigo. El codigo en claro solo existe en la respuesta (modo demo) o en el correo. */
+    @Column(nullable = false, length = 72)
+    private String codigoHash;
 
     @Column(nullable = false)
     private LocalDateTime venceEn;
@@ -48,8 +52,8 @@ public class CodigoRecuperacion {
     public Long getUsuarioId() { return usuarioId; }
     public void setUsuarioId(Long usuarioId) { this.usuarioId = usuarioId; }
 
-    public String getCodigo() { return codigo; }
-    public void setCodigo(String codigo) { this.codigo = codigo; }
+    public String getCodigoHash() { return codigoHash; }
+    public void setCodigoHash(String codigoHash) { this.codigoHash = codigoHash; }
 
     public LocalDateTime getVenceEn() { return venceEn; }
     public void setVenceEn(LocalDateTime venceEn) { this.venceEn = venceEn; }
