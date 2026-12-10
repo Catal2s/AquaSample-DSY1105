@@ -27,7 +27,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.aquasample.R
-import com.example.aquasample.model.Rol
+import com.example.aquasample.model.Accion
+import com.example.aquasample.model.PerfilRol
 import com.example.aquasample.ui.screens.BandejaSupervisorScreen
 import com.example.aquasample.ui.screens.ConteoScreen
 import com.example.aquasample.ui.screens.DashboardScreen
@@ -59,13 +60,14 @@ fun AquaSampleApp() {
     val rutaActual = entradaActual?.destination?.route ?: Rutas.LOGIN
     val sesionIniciada = loginEstado.sesionIniciada
     val rol = loginEstado.usuarioActual?.rol
-    // Inicio del operador, Bandeja del supervisor o Dashboard del analista: la base de la pila al cambiar de pestaña.
+    // Pantalla de inicio de cada perfil: es la base de la pila al cambiar de pestaña.
     val rutaInicio = Rutas.inicioDe(rol)
 
     Scaffold(
         topBar = {
             BarraSuperior(
                 rutaActual = rutaActual,
+                rutaInicio = rutaInicio,
                 onVolver = { navController.popBackStack() },
                 onCerrarSesion = {
                     loginViewModel.cerrarSesion()
@@ -78,12 +80,11 @@ fun AquaSampleApp() {
             )
         },
         bottomBar = {
-            // Operador: Inicio, Nueva muestra, Historial y Dashboard.
-            // Supervisor: Bandeja, Historial y Dashboard. Analista: Dashboard e Historial.
-            if (sesionIniciada && rutaActual != Rutas.LOGIN) {
+            // Cada pestaña aparece según los permisos del perfil (ver BarraNavegacion).
+            if (sesionIniciada && rutaActual != Rutas.LOGIN && rol != null) {
                 BarraNavegacion(
                     rutaActual = rutaActual,
-                    rol = rol,
+                    perfil = rol.perfil,
                     onInicio = {
                         navController.navigate(rutaInicio) {
                             popUpTo(rutaInicio)
@@ -147,6 +148,7 @@ fun NavController.abrirNuevaMuestra(muestraViewModel: MuestraViewModel) {
 @Composable
 private fun BarraSuperior(
     rutaActual: String,
+    rutaInicio: String,
     onVolver: () -> Unit,
     onCerrarSesion: () -> Unit
 ) {
@@ -170,7 +172,10 @@ private fun BarraSuperior(
             }
         },
         actions = {
-            if (rutaActual == Rutas.INICIO || rutaActual == Rutas.BANDEJA || rutaActual == Rutas.DASHBOARD) {
+            // En las pantallas principales y en la de inicio del rol (el administrador parte en Historial).
+            if (rutaActual == Rutas.INICIO || rutaActual == Rutas.BANDEJA || rutaActual == Rutas.DASHBOARD ||
+                (rutaActual == rutaInicio && rutaActual != Rutas.LOGIN)
+            ) {
                 IconButton(onClick = onCerrarSesion) {
                     Icon(painterResource(R.drawable.ic_cerrar_sesion), contentDescription = "Cerrar sesión")
                 }
@@ -188,25 +193,25 @@ private fun BarraSuperior(
 @Composable
 private fun BarraNavegacion(
     rutaActual: String,
-    rol: Rol?,
+    perfil: PerfilRol,
     onInicio: () -> Unit,
     onNuevaMuestra: () -> Unit,
     onHistorial: () -> Unit,
     onDashboard: () -> Unit
 ) {
-    val esOperador = rol == Rol.OPERADOR
+    val registra = perfil.puede(Accion.REGISTRAR_MUESTRA)
     NavigationBar {
-        // El analista no tiene Inicio ni Bandeja: su pantalla principal es el Dashboard.
-        if (rol != Rol.ANALISTA) {
+        // Quien registra tiene Inicio; quien revisa, su Bandeja. El analista y el
+        // administrador no tienen ninguna de las dos.
+        if (registra || perfil.puede(Accion.REVISAR_MUESTRA)) {
             ItemBarra(
-                texto = if (esOperador) "Inicio" else "Bandeja",
-                icono = if (esOperador) R.drawable.ic_inicio else R.drawable.ic_bandeja,
+                texto = if (registra) "Inicio" else "Bandeja",
+                icono = if (registra) R.drawable.ic_inicio else R.drawable.ic_bandeja,
                 seleccionado = rutaActual == Rutas.INICIO || rutaActual == Rutas.BANDEJA,
                 onClick = onInicio
             )
         }
-        // Solo el operador registra muestras.
-        if (esOperador) {
+        if (registra) {
             ItemBarra(
                 texto = "Nueva muestra",
                 icono = R.drawable.ic_agregar,
@@ -214,12 +219,14 @@ private fun BarraNavegacion(
                 onClick = onNuevaMuestra
             )
         }
-        ItemBarra(
-            texto = "Historial",
-            icono = R.drawable.ic_historial,
-            seleccionado = rutaActual == Rutas.HISTORIAL,
-            onClick = onHistorial
-        )
+        if (perfil.puede(Accion.CONSULTAR_HISTORIAL)) {
+            ItemBarra(
+                texto = "Historial",
+                icono = R.drawable.ic_historial,
+                seleccionado = rutaActual == Rutas.HISTORIAL,
+                onClick = onHistorial
+            )
+        }
         ItemBarra(
             texto = "Dashboard",
             icono = R.drawable.ic_dashboard,

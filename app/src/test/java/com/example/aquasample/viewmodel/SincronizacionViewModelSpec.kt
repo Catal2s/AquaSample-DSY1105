@@ -56,10 +56,12 @@ class SincronizacionViewModelSpec : StringSpec({
         coVerify(exactly = 2) { repositorio.sincronizarTodo() }
     }
 
-    "solo el supervisor puede eliminar una muestra" {
+    "solo el supervisor (permiso ELIMINAR_MUESTRA) puede eliminar una muestra" {
         val repositorio = mockk<MuestraRepository>(relaxed = true)
         val vm = MuestraViewModel(repositorio)
         vm.eliminar(5, Rol.OPERADOR)
+        vm.eliminar(5, Rol.ANALISTA)
+        vm.eliminar(5, Rol.ADMINISTRADOR)
         verify(exactly = 0) { repositorio.eliminar(any(), any()) }
         vm.eliminar(5, Rol.SUPERVISOR)
         verify(exactly = 1) { repositorio.eliminar(5, Rol.SUPERVISOR) }

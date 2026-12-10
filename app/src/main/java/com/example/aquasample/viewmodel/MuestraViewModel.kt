@@ -3,6 +3,7 @@ package com.example.aquasample.viewmodel
 import androidx.lifecycle.ViewModel
 import com.example.aquasample.data.DatosFicticios
 import com.example.aquasample.data.MuestraRepository
+import com.example.aquasample.model.Accion
 import com.example.aquasample.model.Centro
 import com.example.aquasample.model.Conteo
 import com.example.aquasample.model.EstadoRevision
@@ -305,9 +306,9 @@ class MuestraViewModel(
         repositorio.actualizarEstado(idMuestra, EstadoRevision.CORREGIDO, actual.comentarioSupervisor, rol)
     }
 
-    /** Solo el supervisor puede eliminar (el backend también lo exige). */
+    /** Solo quien tiene el permiso ELIMINAR_MUESTRA (el supervisor). El backend también lo exige. */
     fun eliminar(idMuestra: Int, rol: Rol) {
-        if (rol == Rol.SUPERVISOR) repositorio.eliminar(idMuestra, rol)
+        if (rol.perfil.puede(Accion.ELIMINAR_MUESTRA)) repositorio.eliminar(idMuestra, rol)
     }
 
     // ---------- Apoyo ----------
