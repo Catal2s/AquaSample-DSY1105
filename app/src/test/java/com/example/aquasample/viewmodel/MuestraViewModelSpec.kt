@@ -4,6 +4,8 @@ import com.example.aquasample.data.DatosFicticios
 import com.example.aquasample.data.MuestraRepository
 import com.example.aquasample.model.EstadoRevision
 import com.example.aquasample.model.Muestra
+import com.example.aquasample.model.Rol
+import com.example.aquasample.model.Usuario
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -29,6 +31,9 @@ private fun momento(anio: Int, mes: Int, dia: Int, hora: Int, minuto: Int): Date
 
 /** "Ahora" al iniciar cada prueba: 15 de octubre de 2026 a las 12:00. */
 private val AHORA = momento(2026, 10, 15, 12, 0)
+
+/** Operador con sesión iniciada (los usuarios ahora vienen del microservicio de usuarios). */
+private val OPERADOR_1 = Usuario(id = "U1", nombre = "Operador Demo 01", usuario = "operador1", rol = Rol.OPERADOR)
 
 /**
  * Pruebas del formulario Nueva muestra → Conteo → Resumen y de la revisión del supervisor.
@@ -153,7 +158,7 @@ class MuestraViewModelSpec : StringSpec({
         // Pasan unos minutos mientras el operador cuenta los choritos
         ahora = momento(2026, 10, 15, 12, 47)
 
-        viewModel.enviarARevision(DatosFicticios.usuarios[0]).shouldBeTrue()
+        viewModel.enviarARevision(OPERADOR_1).shouldBeTrue()
 
         guardada.captured.fecha shouldBe "2026-10-15"
         guardada.captured.hora shouldBe "12:47"
@@ -216,7 +221,7 @@ class MuestraViewModelSpec : StringSpec({
     }
 
     "con datos inválidos no se guarda nada en el repositorio" {
-        viewModel.enviarARevision(DatosFicticios.usuarios[0]).shouldBeFalse()
+        viewModel.enviarARevision(OPERADOR_1).shouldBeFalse()
 
         verify(exactly = 0) { repositorio.guardar(any()) }
     }
@@ -228,7 +233,7 @@ class MuestraViewModelSpec : StringSpec({
         val guardada = slot<Muestra>()
         every { repositorio.guardar(capture(guardada)) } returns Unit
 
-        viewModel.enviarARevision(DatosFicticios.usuarios[0]).shouldBeTrue()
+        viewModel.enviarARevision(OPERADOR_1).shouldBeTrue()
 
         with(guardada.captured) {
             id shouldBe 6

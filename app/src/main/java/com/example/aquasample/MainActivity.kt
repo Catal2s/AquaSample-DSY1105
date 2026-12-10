@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.example.aquasample.data.MuestraRepository
+import com.example.aquasample.data.sesion.SesionRepository
 import com.example.aquasample.ui.navigation.AquaSampleApp
 import com.example.aquasample.ui.theme.AquaSampleTheme
 
@@ -21,6 +22,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Abre la base de datos Room antes de que las pantallas pidan el repositorio.
         MuestraRepository.inicializar(applicationContext)
+        // Sesión guardada (token y usuario): se restaura al crear el LoginViewModel.
+        SesionRepository.inicializar(applicationContext)
         enableEdgeToEdge()
         setContent {
             AquaSampleTheme {

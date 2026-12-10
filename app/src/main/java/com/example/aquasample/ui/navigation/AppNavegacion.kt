@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -62,6 +63,19 @@ fun AquaSampleApp() {
     val rol = loginEstado.usuarioActual?.rol
     // Pantalla de inicio de cada perfil: es la base de la pila al cambiar de pestaña.
     val rutaInicio = Rutas.inicioDe(rol)
+
+    // Si la sesión se cierra sola (token vencido, 401 o cuenta bloqueada), se vuelve al login.
+    // "Cerrar sesión" ya navega por su cuenta, así que en ese caso la ruta ya es LOGIN.
+    LaunchedEffect(sesionIniciada) {
+        val ruta = navController.currentDestination?.route
+        if (!sesionIniciada && ruta != null && ruta != Rutas.LOGIN) {
+            muestraViewModel.nuevaMuestra()
+            historialViewModel.limpiarFiltros()
+            navController.navigate(Rutas.LOGIN) {
+                popUpTo(navController.graph.id) { inclusive = true }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
