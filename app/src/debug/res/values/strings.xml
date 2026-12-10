@@ -1,0 +1,4 @@
+<resources>
+    <!-- Solo en debug: los usuarios demo y su clave no se publican en la APK release. -->
+    <string name="aviso_usuarios_prueba">Usuarios de prueba: operador1, operador2, supervisor1, analista1 o admin1 (clave 1234).\nEl rol lo entrega el servidor de usuarios.</string>
+</resources>

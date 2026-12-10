@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -39,7 +38,8 @@ class JwtServiceTest {
     @Test
     void venceEnOchoHoras() {
         JwtService.TokenGenerado generado = jwt.generar(admin());
-        assertThat(generado.expiraEn()).isEqualTo(LocalDateTime.ofInstant(reloj.instant(), reloj.getZone()).plusHours(8));
+        // Es un instante (UTC): el mismo valor que el exp del token
+        assertThat(generado.expiraEn()).isEqualTo(reloj.instant().plus(Duration.ofHours(8)));
 
         reloj.adelantar(Duration.ofHours(7).plusMinutes(59));
         assertThat(jwt.validar(generado.token()).id()).isEqualTo(5L);

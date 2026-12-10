@@ -26,7 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.aquasample.model.EstadoRevision
-import com.example.aquasample.model.Rol
+import com.example.aquasample.model.Accion
 import com.example.aquasample.ui.components.BotonEliminarMuestra
 import com.example.aquasample.ui.components.EstadoVacio
 import com.example.aquasample.ui.components.EtiquetaEstado
@@ -52,6 +52,7 @@ fun DetalleMuestraScreen(
     val muestras by muestraViewModel.muestras.collectAsState()
     val loginEstado by loginViewModel.uiState.collectAsState()
     val usuario = loginEstado.usuarioActual
+    val perfil = usuario?.rol?.perfil
     val muestra = muestras.find { it.id == idMuestra }
 
     if (muestra == null) {
@@ -114,9 +115,9 @@ fun DetalleMuestraScreen(
 
         TarjetaCondicionesMarinas(muestra)
 
-        // Supervisor: aprueba o pide corrección de las muestras que esperan revisión.
+        // Quien revisa (supervisor): aprueba o pide corrección de las muestras que esperan revisión.
         val porRevisar = muestra.estado == EstadoRevision.PENDIENTE || muestra.estado == EstadoRevision.CORREGIDO
-        if (usuario?.rol == Rol.SUPERVISOR && porRevisar) {
+        if (usuario != null && perfil?.puede(Accion.REVISAR_MUESTRA) == true && porRevisar) {
             PanelRevision(
                 onAprobar = { muestraViewModel.aprobar(muestra.id, usuario.rol) },
                 onSolicitarCorreccion = { comentario ->
@@ -125,8 +126,8 @@ fun DetalleMuestraScreen(
             )
         }
 
-        // Operador: avisa que corrigió una de sus muestras observadas.
-        if (usuario?.rol == Rol.OPERADOR &&
+        // Quien registra (operador): avisa que corrigió una de sus muestras observadas.
+        if (usuario != null && perfil?.puede(Accion.REGISTRAR_MUESTRA) == true &&
             muestra.operador.id == usuario.id &&
             muestra.estado == EstadoRevision.OBSERVADO
         ) {
@@ -138,7 +139,7 @@ fun DetalleMuestraScreen(
             }
         }
 
-        if (usuario?.rol == Rol.SUPERVISOR) {
+        if (usuario != null && perfil?.puede(Accion.ELIMINAR_MUESTRA) == true) {
             BotonEliminarMuestra(muestra.id, onEliminar = { muestraViewModel.eliminar(muestra.id, usuario.rol) })
         }
     }

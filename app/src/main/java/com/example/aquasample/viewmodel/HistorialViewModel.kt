@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aquasample.data.DatosFicticios
 import com.example.aquasample.data.MuestraRepository
+import com.example.aquasample.data.sesion.NombresOperadores
+import com.example.aquasample.data.sesion.conNombresDeOperador
 import com.example.aquasample.model.Centro
 import com.example.aquasample.model.EstadoRevision
 import com.example.aquasample.model.Linea
@@ -54,7 +56,9 @@ data class HistorialUiState(
  * La lista se recalcula sola cada vez que cambian las muestras o los filtros.
  */
 class HistorialViewModel(
-    repositorio: MuestraRepository = MuestraRepository.instancia
+    repositorio: MuestraRepository = MuestraRepository.instancia,
+    /** Código → nombre completo del operador (ver [NombresOperadores]). */
+    nombres: StateFlow<Map<String, String>> = NombresOperadores.actuales
 ) : ViewModel() {
 
     private val _filtros = MutableStateFlow(FiltrosHistorial())
@@ -67,11 +71,16 @@ class HistorialViewModel(
     val filtros: StateFlow<FiltrosHistorial> = _filtros.asStateFlow()
 
     val uiState: StateFlow<HistorialUiState> =
-        combine(repositorio.muestras, _filtros) { todas, actuales -> construirEstado(todas, actuales) }
+        combine(repositorio.muestras, nombres, _filtros) { todas, nombresActuales, actuales ->
+            construirEstado(todas.conNombresDeOperador(nombresActuales), actuales)
+        }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = construirEstado(repositorio.muestras.value, _filtros.value)
+                initialValue = construirEstado(
+                    repositorio.muestras.value.conNombresDeOperador(nombres.value),
+                    _filtros.value
+                )
             )
 
     /**
