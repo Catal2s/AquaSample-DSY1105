@@ -1,6 +1,16 @@
 # AquaSample
 
-Aplicación móvil para registrar y validar muestras de terreno en Aldemar SpA, con tres roles: **Operador de Muestreo**, **Supervisor Técnico** y **Analista de Datos** (MVP académico — DSY1105, La Brigada Fantasma).
+Aplicación móvil para registrar, contar y revisar muestras de choritos del caso **ALDEMAR SpA**, con cuatro roles: **Operador de Muestreo**, **Supervisor Técnico**, **Analista de Datos** y **Administrador** (proyecto académico — DSY1105, sección 004V, equipo La Brigada Fantasma 01).
+
+El proyecto tiene tres partes:
+
+|Parte|Carpeta|Puerto|Qué hace|
+|-|-|-|-|
+|App Android|`app/`|—|Kotlin, Jetpack Compose y Material 3 con MVVM. Funciona sin internet con Room y sincroniza cuando vuelve la conexión|
+|Microservicio de muestras|`backend/`|8080|Spring Boot + H2: CRUD de muestras, fotos, cambios de estado y reportes|
+|Microservicio de usuarios|`backend-usuarios/`|8081|Spring Boot + H2: registro, login con token JWT, recuperación de clave, perfil y administración de cuentas|
+
+**Versión actual de la app:** 1.3.0 (`versionCode` 4). Ver [APK release firmada](#apk-release-firmada).
 
 ## Problema que aborda
 
@@ -27,17 +37,19 @@ La lista detallada de pendientes también está en [`TAREAS_P3.md`](TAREAS_P3.md
 
 ## Funcionalidades
 
-* **Login con roles** (Operador, Supervisor y Analista) con usuarios ficticios.
-* **Registro de muestras** en tres pasos (datos, conteo y resumen), con validación de campos obligatorios y mensajes de error.
+* **Login real** contra el microservicio de usuarios (token JWT, claves cifradas con BCrypt). La sesión queda guardada en el teléfono con DataStore y funciona sin internet mientras el token no venza.
+* **Cuatro roles con permisos distintos** (Operador, Supervisor, Analista y Administrador), modelados con herencia y polimorfismo (`PerfilRol` + `perfil.puede(Accion.X)`). Cada rol tiene su pantalla inicial y su barra de navegación.
+* **Registro de muestras** en tres pasos (datos, conteo y resumen), con validación por campo en el ViewModel y mensajes de error bajo cada campo.
 * **Fecha y hora automáticas:** se marcan solas con el reloj del teléfono al abrir el formulario y se actualizan al enviar la muestra; el operador no las escribe.
-* **Conteo manual** de individuos con botones +/− y calibre promedio opcional. La app no cuenta automáticamente.
-* **Foto de la muestra** tomada con la cámara o elegida desde la galería; es obligatoria para enviar la muestra.
-* **Historial** con búsqueda de texto y filtros por fecha, centro, línea y estado de revisión.
-* **Detalle de muestra** con todos sus datos, la foto y el comentario del supervisor.
-* **Revisión del supervisor:** bandeja de muestras por revisar, con acciones para aprobar o solicitar corrección.
+* **Conteo asistido:** el operador marca cada individuo tocando la foto, puede deshacer la última marca y ajustar el total a mano. También hay conteo manual con botones +/− y calibre promedio opcional. La app **no** cuenta automáticamente.
+* **Foto de la muestra** con **CameraX** (o la cámara del sistema como respaldo) o desde la **galería**; se guarda en la carpeta privada de la app, se ve con Coil y se puede ampliar. Es obligatoria para enviar la muestra.
+* **Historial** con búsqueda de texto, filtros por fecha, centro, línea y estado de revisión, y **comparador** de muestras.
+* **Dashboard** con indicadores: total de muestras, promedio de individuos, porcentaje validado, muestras por centro, estados de revisión y evolución en el tiempo.
+* **Detalle de muestra** con todos sus datos, la foto, el comentario del supervisor y las **condiciones marinas de referencia** (API externa Open-Meteo Marine).
+* **Revisión del supervisor:** bandeja de muestras por revisar, con acciones para aprobar, solicitar corrección (con comentario obligatorio) y eliminar.
 * **Corrección del operador:** el operador puede marcar como corregida una muestra observada.
-* **Persistencia local con Room (SQLite):** las muestras se conservan al cerrar la app.
-* **Exportación a CSV** con el selector de documentos de Android.
+* **Funciona sin internet:** las muestras y fotos se guardan en Room y en la carpeta privada; quedan como "Pendiente de sincronización" y **WorkManager** las sube al backend cuando vuelve la conexión.
+* **Reportes:** exportación a **PDF** de las muestras validadas y a **CSV** de las que se ven en el Historial.
 
 ## Identidad visual
 
@@ -55,12 +67,38 @@ La paleta está aplicada en el tema de la app (`ui/theme/Color.kt` y `ui/theme/T
 
 ## Arquitectura: MVVM
 
+### Vista general
+
+```mermaid
+flowchart LR
+    subgraph telefono["Teléfono Android"]
+        ui["Pantallas Compose"] --> vm["ViewModels<br/>(StateFlow)"]
+        vm --> repo["Repositories"]
+        repo --> room[("Room<br/>aquasample.db")]
+        repo --> fotos[("Fotos en<br/>carpeta privada")]
+        repo --> ds[("DataStore<br/>sesión")]
+        wm["WorkManager"] --> repo
+    end
+    repo -- "Retrofit<br/>REST + X-Rol" --> muestras["Microservicio de muestras<br/>backend/ :8080<br/>H2"]
+    repo -- "Retrofit<br/>REST + JWT" --> usuarios["Microservicio de usuarios<br/>backend-usuarios/ :8081<br/>H2"]
+    repo -- "Retrofit" --> meteo["Open-Meteo Marine<br/>(API externa)"]
+```
+
+Los tres servicios remotos usan clientes Retrofit separados (`ClienteBackend`, `ClienteUsuarios` y `ClienteOpenMeteo`), así una falla en uno no afecta a los otros. Más detalle en [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
+
+### Paquetes de la app
+
 ```
 app/src/main/java/com/example/aquasample/
-├── MainActivity.kt          → inicializa la base de datos, aplica el tema y carga AquaSampleApp
-├── model/                   → entidades de datos
-├── data/                    → datos ficticios, repositorio, fotos y exportación a CSV
-│   └── local/               → Room: entidad, DAO y base de datos
+├── MainActivity.kt          → inicializa la base de datos y la sesión, aplica el tema y carga AquaSampleApp
+├── model/                   → entidades de datos y roles (PerfilRol)
+├── data/                    → repositorios, datos ficticios, fotos y exportación a CSV y PDF
+│   ├── local/               → Room: entidades, DAOs, base de datos y migraciones
+│   ├── remote/backend/      → Retrofit del microservicio de muestras
+│   ├── remote/usuarios/     → Retrofit del microservicio de usuarios e interceptor del token
+│   ├── remote/marina/       → Retrofit de Open-Meteo Marine (API externa)
+│   ├── sesion/              → sesión guardada en DataStore y nombres de operadores
+│   └── sync/                → sincronización con el backend y Worker de WorkManager
 ├── viewmodel/               → ViewModels y estado de las pantallas (StateFlow)
 └── ui/
     ├── navigation/          → Rutas y NavHost (AppNavegacion)
@@ -72,41 +110,51 @@ app/src/main/java/com/example/aquasample/
 * **Model:** clases de datos sin lógica de pantalla.
 * **ViewModel:** guarda el estado (`UiState` + `StateFlow`), valida los campos y llama al repositorio.
 * **View (Compose):** las pantallas observan el estado con `collectAsState()` y envían las acciones del usuario al ViewModel.
-* **Repository:** `MuestraRepository` guarda y lee las muestras desde Room (SQLite) y las expone como `StateFlow`, así las pantallas se actualizan solas y los datos se conservan al cerrar la app.
+* **Repository:** `MuestraRepository` guarda y lee las muestras desde Room (SQLite) y las expone como `StateFlow`, así las pantallas se actualizan solas y los datos se conservan al cerrar la app. También encola la sincronización con el backend. `UsuariosRepository` y `SesionRepository` manejan las cuentas y la sesión, y `CondicionesMarinasRepository` consulta la API externa.
 
 ### Modelos principales (`model/`)
 
 |Modelo|Descripción|
 |-|-|
-|`Usuario`|Usuario ficticio con nombre, usuario, clave y rol|
-|`Rol`|`OPERADOR` o `SUPERVISOR`|
+|`Usuario`|Usuario de la sesión: id, nombre, usuario y rol (lo entrega el microservicio de usuarios)|
+|`Rol`|`OPERADOR`, `SUPERVISOR`, `ANALISTA` o `ADMINISTRADOR`|
+|`PerfilRol`|Clase sellada con un objeto por rol (`Operador`, `Supervisor`, `Analista`, `Administrador`). Cada uno sobrescribe sus permisos y su pantalla inicial; las pantallas preguntan `perfil.puede(Accion.X)` en vez de comparar el rol (polimorfismo)|
+|`Sesion`|Usuario y token JWT guardados en DataStore, con su fecha de vencimiento|
 |`Centro`|Centro de cultivo|
 |`Tren`|Tren de cultivo, pertenece a un centro|
 |`Linea`|Línea de cultivo, pertenece a un tren|
 |`Muestra`|Centro, tren, línea, fecha, hora, tramo, operador, conteo, observaciones, estado, comentario del supervisor y `fotoUri` (ruta de la foto de la muestra)|
 |`Conteo`|Cantidad de individuos y calibre promedio (opcional)|
 |`EstadoRevision`|`PENDIENTE`, `OBSERVADO`, `CORREGIDO` o `VALIDADO`|
+|`EstadoSincronizacion`|Si la muestra ya está en el backend, está pendiente de subir o tuvo un error|
+|`CondicionesMarinas`|Altura y período de ola, dirección y temperatura del mar que entrega Open-Meteo Marine|
 
 ### ViewModels (`viewmodel/`)
 
 |ViewModel|Pantallas|Responsabilidad|
 |-|-|-|
-|`LoginViewModel`|Login|Valida usuario y clave ficticios y guarda el usuario de la sesión|
+|`LoginViewModel`|Login|Valida los campos, inicia sesión contra el microservicio de usuarios, guarda la sesión y la cierra|
 |`MuestraViewModel`|Nueva muestra, Conteo, Resumen, Inicio, Detalle, Bandeja|Formulario compartido de la muestra, validaciones (foto obligatoria; fecha y hora se marcan automáticamente), envío a revisión y acciones de revisión (aprobar, solicitar corrección, marcar corregida)|
 |`HistorialViewModel`|Historial|Búsqueda de texto y filtros por fecha, centro, línea y estado de revisión|
+|`SincronizacionViewModel`|Historial (botón Sincronizar)|Sincroniza a mano y traduce el resultado a un mensaje para el usuario|
+|`CondicionesMarinasViewModel`|Detalle de muestra|Pide las condiciones marinas del día y expone los estados cargando, éxito, error y sin conexión|
+|`RegistroViewModel`, `RecuperarClaveViewModel`, `PerfilViewModel`, `AdministracionViewModel`|Registro, recuperar clave, perfil y administración de cuentas|Validan cada campo y llaman al microservicio de usuarios. Las pantallas que los usan se integran desde la rama `feature/pantallas-usuarios`|
 
 ## Pantallas implementadas
 
 |Pantalla|Archivo|Qué hace|
 |-|-|-|
-|Login|`LoginScreen.kt`|Ingreso con usuarios ficticios; el rol se detecta según el usuario|
+|Login|`LoginScreen.kt`|Ingreso con usuario o correo y contraseña contra el microservicio de usuarios; el rol lo entrega el servidor|
 |Inicio|`InicioScreen.kt`|Saludo, botón "Registrar nueva muestra" (operador) y lista de muestras|
 |Nueva muestra|`NuevaMuestraScreen.kt`|Centro, tren, línea, fecha y hora automáticas (solo lectura), tramo y observaciones, con validación|
 |Conteo|`ConteoScreen.kt`|Conteo de individuos con botones +/−, calibre opcional y foto de la muestra (cámara o galería)|
 |Resumen|`ResumenScreen.kt`|Revisión de los datos y la foto, y envío de la muestra a revisión|
 |Historial|`HistorialScreen.kt`|Búsqueda, filtros y exportación a CSV|
 |Bandeja de revisión|`BandejaSupervisorScreen.kt`|Home del supervisor: muestras pendientes y corregidas por revisar|
-|Detalle de muestra|`DetalleMuestraScreen.kt`|Datos completos de la muestra, su foto y acciones de revisión según el rol|
+|Detalle de muestra|`DetalleMuestraScreen.kt`|Datos completos de la muestra, su foto, condiciones marinas de referencia y acciones de revisión o eliminación según el rol|
+|Dashboard|`DashboardScreen.kt`|Indicadores de las muestras por período: totales, promedio, porcentaje validado, por centro, por estado y evolución en el tiempo. Pantalla inicial del Analista|
+
+Todas las pantallas comparten una barra superior con el nombre y el rol del usuario y el botón para cerrar sesión (`ui/components/BarraSesion.kt`).
 
 Componentes Material 3 utilizados: `Scaffold`, `TopAppBar`, `NavigationBar`, `Card`, `Button`, `OutlinedButton`, `TextButton`, `IconButton`, `OutlinedTextField`, `DropdownMenu`, `FilterChip`, `Surface`, `AlertDialog`, `HorizontalDivider` y `Text`.
 
@@ -195,6 +243,68 @@ En el Historial, el botón **Exportar validadas a PDF (N)** genera un reporte co
 * Implementación: `data/ReporteMuestras.kt` (qué va en el reporte) y `data/GeneradorPdf.kt` (cómo se dibuja).
 * Ejemplo generado por la app: [`docs/evidencias/pruebas/reporte_validadas_ejemplo.pdf`](docs/evidencias/pruebas/reporte_validadas_ejemplo.pdf).
 
+## Backend propio: microservicios
+
+Son dos proyectos Spring Boot independientes, cada uno con su base de datos **H2 guardada en archivo** (los datos se conservan al reiniciar) y su documentación **Swagger / OpenAPI**. Se levantan con `.\mvnw.cmd spring-boot:run` dentro de cada carpeta (ver [Cómo ejecutar el proyecto](#cómo-ejecutar-el-proyecto)).
+
+|Microservicio|Swagger UI|OpenAPI (JSON)|Consola H2|
+|-|-|-|-|
+|Muestras (`backend/`)|http://localhost:8080/swagger-ui.html|http://localhost:8080/v3/api-docs|http://localhost:8080/h2-console|
+|Usuarios (`backend-usuarios/`)|http://localhost:8081/swagger-ui.html|http://localhost:8081/v3/api-docs|http://localhost:8081/h2-console|
+
+### Microservicio de muestras (puerto 8080)
+
+Entidad `Muestra` (tabla `muestras`) con los mismos campos que la app, su estado de revisión, el comentario del supervisor y los datos de la foto. Las operaciones de escritura exigen el header `X-Rol` y el servicio valida qué rol puede hacer cada acción. Contrato completo en [`docs/API_CONTRATO.md`](docs/API_CONTRATO.md).
+
+|Método|Ruta|Qué hace|Rol|
+|-|-|-|-|
+|`GET`|`/api/muestras`|Lista las muestras, con filtros opcionales por centro, tren, línea, estado y rango de fechas|Todos|
+|`GET`|`/api/muestras/{id}`|Obtiene una muestra|Todos|
+|`POST`|`/api/muestras`|Crea una muestra|Operador|
+|`PUT`|`/api/muestras/{id}`|Crea o actualiza una muestra con el id local (la app sincroniza así, sin duplicar)|Operador|
+|`PATCH`|`/api/muestras/{id}/estado`|Cambia el estado de revisión: aprobar, solicitar corrección (con comentario) o marcar corregida|Supervisor / Operador|
+|`DELETE`|`/api/muestras/{id}`|Elimina una muestra|Supervisor|
+|`POST`|`/api/muestras/{id}/foto`|Sube la foto de la muestra (multipart)|Operador|
+|`GET`|`/api/muestras/{id}/foto`|Descarga la foto|Todos|
+|`GET`|`/api/reportes/resumen`|Indicadores: total de muestras e individuos, y conteo por estado y por centro|Todos|
+|`GET`|`/api/reportes/validadas`|Muestras validadas, para exportar a PDF o Excel|Todos|
+
+### Microservicio de usuarios (puerto 8081)
+
+Usuarios con roles modelados con herencia y polimorfismo (clase abstracta `PerfilRol` y subclases `Operador`, `Supervisor`, `Analista` y `Administrador`). Las claves y los códigos de recuperación se guardan cifrados con **BCrypt** y las rutas protegidas exigen un **token JWT** en el header `Authorization`. Contrato completo en [`docs/API_USUARIOS.md`](docs/API_USUARIOS.md).
+
+|Método|Ruta|Qué hace|Acceso|
+|-|-|-|-|
+|`POST`|`/api/auth/registro`|Crea una cuenta|Público|
+|`POST`|`/api/auth/login`|Inicia sesión y entrega el token JWT|Público|
+|`POST`|`/api/auth/recuperar`|Genera un código para recuperar la clave|Público|
+|`POST`|`/api/auth/restablecer`|Cambia la clave con el código|Público|
+|`GET`|`/api/roles`|Lista los roles y sus permisos|Público|
+|`GET`|`/api/usuarios/nombres`|Nombres de los operadores (para mostrar "Operador Demo 01" en vez de "U1")|Con token|
+|`GET` / `PUT`|`/api/usuarios/me`|Ver y editar el propio perfil|Con token|
+|`POST`|`/api/usuarios/me/clave`|Cambiar la propia clave|Con token|
+|`GET`|`/api/usuarios`|Listar cuentas|Administrador|
+|`PATCH`|`/api/usuarios/{id}/rol`|Cambiar el rol de una cuenta|Administrador|
+|`PATCH`|`/api/usuarios/{id}/activo`|Bloquear o desbloquear una cuenta|Administrador|
+|`DELETE`|`/api/usuarios/{id}`|Eliminar una cuenta|Administrador|
+
+### Cómo se conecta la app
+
+* **Muestras:** `data/remote/backend/AquaSampleApi.kt` (Retrofit) + `data/sync/SincronizadorMuestras.kt`. La app guarda primero en Room y después sube los cambios: crear o editar (`PUT`), cambiar estado (`PATCH`), eliminar (`DELETE`) y la foto (`POST` multipart). Al sincronizar también baja las muestras del servidor (`GET`).
+* **Usuarios:** `data/remote/usuarios/UsuariosApi.kt` (Retrofit) + `data/UsuariosRepository.kt`. `InterceptorToken` agrega el token JWT a cada petición.
+* Las URLs se configuran en `local.properties` con `backend.url` y `usuarios.url` (ver [`docs/INSTALACION.md`](docs/INSTALACION.md)).
+
+## API externa: Open-Meteo Marine
+
+En el detalle de cada muestra, la tarjeta **"Condiciones marinas de referencia"** muestra la altura y el período de ola, la dirección de las olas y la temperatura del mar del día de la muestra, para la ubicación aproximada de su centro.
+
+* `GET https://marine-api.open-meteo.com/v1/marine`, sin clave ni cuenta.
+* Cliente Retrofit propio (`data/remote/marina/OpenMeteoMarineApi.kt` y `ClienteOpenMeteo`), **separado de los clientes de los microservicios**: si Open-Meteo falla, la sincronización de muestras no se ve afectada.
+* `CondicionesMarinasViewModel` expone los estados cargando, éxito, error y sin conexión, y la tarjeta permite reintentar.
+* **Son estimaciones referenciales de un modelo, no mediciones del centro de cultivo.** Las coordenadas de los centros son ficticias y aproximadas (`UbicacionesCentros.kt`). La tarjeta siempre lo advierte.
+
+Detalle de parámetros y variables en [`docs/API_EXTERNA.md`](docs/API_EXTERNA.md).
+
 ## Pruebas y cobertura
 
 Las pruebas siguen la Guía 15 del curso: **Kotest** (`StringSpec`) sobre JUnit 5 para la lógica, **MockK** para simular dependencias, **kotlinx-coroutines-test** (`runTest`) para el código con corrutinas y **Compose UI Test** para las pantallas.
@@ -222,6 +332,15 @@ La tabla resume las del formulario, el historial, el login y la exportación. La
 | `FormulariosScreenTest` (Compose UI Test) | Nueva muestra sin datos muestra el error bajo cada campo; un tramo en 0 es inválido y el error desaparece al corregirlo; Login sin datos y con clave incorrecta muestra el mensaje |
 | `GeneradorPdfTest` | El PDF generado es un archivo PDF válido y agrega páginas cuando hay muchas muestras |
 | `ExampleInstrumentedTest` | Prueba de ejemplo de la plantilla |
+
+### Pruebas de los microservicios: 186 pruebas
+
+| Microservicio | Pruebas | Qué valida |
+|---|---|---|
+| `backend/` (muestras) | 41 | Permisos por rol, cambios de estado (validar, observar con comentario, corregir), sincronización sin duplicar ids, validación de fotos y respuestas de error del controlador (`@WebMvcTest`) |
+| `backend-usuarios/` | 145 | Permisos por rol con polimorfismo, token JWT, cifrado BCrypt, servicios de registro, login y recuperación con límite de intentos, endpoints y el flujo completo de una cuenta |
+
+Se ejecutan con `.\mvnw.cmd test` dentro de cada carpeta. Todas pasan (medido el 10-12-2026).
 
 ### Cómo ejecutarlas
 
@@ -261,6 +380,9 @@ Implementado con **Navigation Compose** (`NavController` + `NavHost`, rutas en `
 flowchart LR
     login["Login"] -->|Operador| inicio["Inicio"]
     login -->|Supervisor| bandeja["Bandeja de revisión"]
+    login -->|Analista| dashboard["Dashboard"]
+    login -->|Administrador| historial
+    dashboard <-->|"NavigationBar"| historial
     inicio --> nueva["Nueva muestra"]
     nueva --> conteo["Conteo y foto"]
     conteo --> resumen["Resumen"]
@@ -275,8 +397,10 @@ flowchart LR
     inicio -->|"Cerrar sesión"| login
 ```
 
-* **NavigationBar del operador:** Inicio · Nueva muestra · Historial.
-* **NavigationBar del supervisor:** Bandeja · Historial.
+* **NavigationBar del operador:** Inicio · Nueva muestra · Historial · Dashboard.
+* **NavigationBar del supervisor:** Bandeja · Historial · Dashboard.
+* **NavigationBar del analista y del administrador:** Historial · Dashboard. El administrador parte en el Historial hasta que se integre la pantalla de Administración.
+* La pantalla inicial de cada rol la decide `Rutas.inicioDe(rol)` a partir de `PerfilRol`.
 * Desde Conteo, Resumen y Detalle se puede volver con el botón de la TopAppBar o con el botón "atrás" del teléfono.
 * Si faltan campos obligatorios, la app no avanza y muestra el error debajo del campo.
 
@@ -393,15 +517,42 @@ Pruebas: [`pruebas-persistencia.md`](docs/capturas/pruebas-persistencia.md). La 
 
 ## Cómo ejecutar el proyecto
 
+Requisitos: Android Studio, JDK 17 y un emulador o teléfono con Android 7.0 (API 24) o superior. Guía completa, con teléfono físico y problemas comunes, en [`docs/INSTALACION.md`](docs/INSTALACION.md).
+
 1. Clonar el repositorio: `git clone https://github.com/Catal2s/AquaSample-DSY1105.git`
-2. Abrir la carpeta en Android Studio y esperar a que termine el Sync de Gradle.
-3. Ejecutar la app (botón **Run**) en un emulador o dispositivo con Android 7.0 (API 24) o superior.
-4. Ingresar con alguno de los usuarios de prueba (ver más arriba).
+2. Levantar los dos microservicios, cada uno en su propia terminal:
+   ```powershell
+   cd backend;          .\mvnw.cmd spring-boot:run   # muestras, puerto 8080
+   cd backend-usuarios; .\mvnw.cmd spring-boot:run   # usuarios, puerto 8081
+   ```
+   Comprobar que responden en http://localhost:8080/swagger-ui.html y http://localhost:8081/swagger-ui.html.
+3. Configurar las URLs en `local.properties` (no se sube a Git). En el emulador no hace falta: por defecto usa `http://10.0.2.2:8080/` y `http://10.0.2.2:8081/`. En un teléfono físico:
+   ```properties
+   backend.url=http://IP_DEL_PC:8080/
+   usuarios.url=http://IP_DEL_PC:8081/
+   ```
+   Con el teléfono por cable también se puede usar `adb reverse tcp:8080 tcp:8080` y `adb reverse tcp:8081 tcp:8081`, con `http://localhost:8080/` y `http://localhost:8081/`.
+4. Abrir la carpeta en Android Studio, esperar el Sync de Gradle y ejecutar la app (botón **Run**).
+5. Ingresar con alguno de los [usuarios de prueba](#usuarios-de-prueba) (clave `1234`).
 
-## Fuera del alcance de esta etapa
+## APK release firmada
 
-Conteo automático por imágenes, API REST, autenticación real e integración con sistemas de ALDEMAR.
+* **Versión:** 1.3.0 (`versionCode` 4), definida en `app/build.gradle.kts`.
+* **Firma:** `signingConfigs.release` lee el keystore desde `keystore.properties`, en la raíz del proyecto. Si ese archivo no existe, el proyecto igual compila en debug.
+* **Generar el APK:** `.\gradlew.bat assembleRelease` → `app/build/outputs/apk/release/app-release.apk`.
+* **Seguridad:** el archivo `.jks` y `keystore.properties` están en `.gitignore`. Nunca se suben a GitHub ni a AVA, y las contraseñas no aparecen en el código.
+* Pasos completos para crear el keystore y firmar en [`docs/INSTALACION.md`](docs/INSTALACION.md#apk-release-firmada).
+
+## Fuera del alcance
+
+* **Conteo automático por imágenes:** el conteo es asistido (el operador marca sobre la foto); no se entrena ni se usa IA.
+* **Integración con sistemas reales de ALDEMAR:** todos los datos, usuarios, centros y fotos son ficticios.
+* **Despliegue en la nube:** los microservicios se ejecutan en el PC del equipo, con H2 como base de datos.
 
 ## Tecnologías
 
-Kotlin · Jetpack Compose · Material Design 3 · Arquitectura MVVM · Navigation Compose · StateFlow y corrutinas · Room (SQLite) con KSP · WorkManager (reintento de sincronización) · Coil 3 (fotos locales) · CameraX (captura) · Activity Result API (cámara del sistema, galería y documentos) · FileProvider · PdfDocument · Pruebas: Kotest, JUnit 5, MockK, kotlinx-coroutines-test, Compose UI Test y JaCoCo.
+**App:** Kotlin · Jetpack Compose · Material Design 3 · Arquitectura MVVM · Navigation Compose · StateFlow y corrutinas · Room (SQLite) con KSP · DataStore (sesión) · Retrofit + Gson (microservicios y API externa) · WorkManager (reintento de sincronización) · Coil 3 (fotos locales) · CameraX (captura) · Activity Result API (cámara del sistema, galería y documentos) · FileProvider · PdfDocument.
+
+**Microservicios:** Java · Spring Boot · Spring Data JPA · H2 · Bean Validation · springdoc-openapi (Swagger) · JWT · BCrypt.
+
+**Pruebas:** Kotest, JUnit 5, MockK, kotlinx-coroutines-test, Compose UI Test y JaCoCo en la app; JUnit 5, Mockito y MockMvc en los microservicios.
