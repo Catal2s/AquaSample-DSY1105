@@ -5,22 +5,15 @@ import com.example.aquasample.model.Conteo
 import com.example.aquasample.model.EstadoRevision
 import com.example.aquasample.model.Linea
 import com.example.aquasample.model.Muestra
-import com.example.aquasample.model.Rol
 import com.example.aquasample.model.Tren
 import com.example.aquasample.model.Usuario
 
 /**
- * Datos de prueba escritos directamente en el código.
+ * Datos de prueba escritos directamente en el código: centros, trenes, líneas y muestras de ejemplo.
  * Todo es ficticio: no hay nombres, centros ni registros reales de ALDEMAR.
+ * Los usuarios ya no están aquí: vienen del microservicio de usuarios (backend-usuarios).
  */
 object DatosFicticios {
-
-    val usuarios = listOf(
-        Usuario(id = "U1", nombre = "Operador Demo 01", usuario = "operador1", clave = "1234", rol = Rol.OPERADOR),
-        Usuario(id = "U2", nombre = "Operador Demo 02", usuario = "operador2", clave = "1234", rol = Rol.OPERADOR),
-        Usuario(id = "U3", nombre = "Supervisor Demo", usuario = "supervisor1", clave = "1234", rol = Rol.SUPERVISOR),
-        Usuario(id = "U4", nombre = "Analista Demo", usuario = "analista1", clave = "1234", rol = Rol.ANALISTA)
-    )
 
     val centros = listOf(
         Centro(id = "C1", nombre = "Centro Ficticio Norte"),
@@ -61,7 +54,7 @@ object DatosFicticios {
                 fecha = fecha,
                 hora = hora,
                 tramoMetros = tramo,
-                operador = usuarios.first { it.id == operadorId },
+                operador = Usuario.soloCodigo(operadorId),
                 conteo = Conteo(individuos = individuos, calibrePromedioMm = calibre),
                 observaciones = observaciones,
                 estado = estado,

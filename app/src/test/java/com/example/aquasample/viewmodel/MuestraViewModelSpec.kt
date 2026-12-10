@@ -4,6 +4,8 @@ import com.example.aquasample.data.DatosFicticios
 import com.example.aquasample.data.MuestraRepository
 import com.example.aquasample.model.EstadoRevision
 import com.example.aquasample.model.Muestra
+import com.example.aquasample.model.Rol
+import com.example.aquasample.model.Usuario
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -19,7 +21,12 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import java.util.Calendar
 import java.util.Date
 
@@ -30,11 +37,15 @@ private fun momento(anio: Int, mes: Int, dia: Int, hora: Int, minuto: Int): Date
 /** "Ahora" al iniciar cada prueba: 15 de octubre de 2026 a las 12:00. */
 private val AHORA = momento(2026, 10, 15, 12, 0)
 
+/** Operador con sesión iniciada (los usuarios ahora vienen del microservicio de usuarios). */
+private val OPERADOR_1 = Usuario(id = "U1", nombre = "Operador Demo 01", usuario = "operador1", rol = Rol.OPERADOR)
+
 /**
  * Pruebas del formulario Nueva muestra → Conteo → Resumen y de la revisión del supervisor.
  * El repositorio se simula con MockK: así se prueba solo la lógica del ViewModel,
  * sin base de datos, y se puede verificar qué le pide el ViewModel al repositorio.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class MuestraViewModelSpec : StringSpec({
 
     lateinit var repositorio: MuestraRepository
@@ -43,12 +54,16 @@ class MuestraViewModelSpec : StringSpec({
     var ahora = AHORA
 
     beforeTest {
+        // muestras se combina con los nombres en viewModelScope, que usa Dispatchers.Main.
+        Dispatchers.setMain(UnconfinedTestDispatcher())
         ahora = AHORA
         repositorio = mockk(relaxed = true)
         every { repositorio.muestras } returns MutableStateFlow(DatosFicticios.muestrasEjemplo)
         every { repositorio.siguienteId() } returns 6
         viewModel = MuestraViewModel(repositorio = repositorio, reloj = { ahora })
     }
+
+    afterTest { Dispatchers.resetMain() }
 
     /** Completa la primera pantalla con datos válidos (la fecha y la hora se marcan solas). */
     fun llenarDatosValidos() {
@@ -63,6 +78,28 @@ class MuestraViewModelSpec : StringSpec({
         viewModel.onIndividuosChange("310")
         viewModel.onCalibreChange("38.5")
         viewModel.onFotoChange("/fotos/muestra_1.jpg")
+    }
+
+    // ---------- Nombre del operador ----------
+
+    "las muestras muestran el nombre completo del operador y el código si no está en la lista" {
+        val nombres = MutableStateFlow(mapOf("U1" to "Operador Demo 01"))
+        val vm = MuestraViewModel(repositorio = repositorio, reloj = { ahora }, nombres = nombres)
+
+        val porId = vm.muestras.value.associate { it.id to it.operador }
+        porId.getValue(1).nombre shouldBe "Operador Demo 01"
+        porId.getValue(1).id shouldBe "U1"
+        porId.getValue(3).nombre shouldBe "U2"
+    }
+
+    "si llegan nombres nuevos, las muestras se actualizan solas" {
+        val nombres = MutableStateFlow(emptyMap<String, String>())
+        val vm = MuestraViewModel(repositorio = repositorio, reloj = { ahora }, nombres = nombres)
+        vm.muestras.value.first { it.id == 3 }.operador.nombre shouldBe "U2"
+
+        nombres.value = mapOf("U2" to "Operador Demo 02")
+
+        vm.muestras.value.first { it.id == 3 }.operador.nombre shouldBe "Operador Demo 02"
     }
 
     // ---------- Estado inicial y selección de centro / tren / línea ----------
@@ -153,7 +190,7 @@ class MuestraViewModelSpec : StringSpec({
         // Pasan unos minutos mientras el operador cuenta los choritos
         ahora = momento(2026, 10, 15, 12, 47)
 
-        viewModel.enviarARevision(DatosFicticios.usuarios[0]).shouldBeTrue()
+        viewModel.enviarARevision(OPERADOR_1).shouldBeTrue()
 
         guardada.captured.fecha shouldBe "2026-10-15"
         guardada.captured.hora shouldBe "12:47"
@@ -216,7 +253,7 @@ class MuestraViewModelSpec : StringSpec({
     }
 
     "con datos inválidos no se guarda nada en el repositorio" {
-        viewModel.enviarARevision(DatosFicticios.usuarios[0]).shouldBeFalse()
+        viewModel.enviarARevision(OPERADOR_1).shouldBeFalse()
 
         verify(exactly = 0) { repositorio.guardar(any()) }
     }
@@ -228,7 +265,7 @@ class MuestraViewModelSpec : StringSpec({
         val guardada = slot<Muestra>()
         every { repositorio.guardar(capture(guardada)) } returns Unit
 
-        viewModel.enviarARevision(DatosFicticios.usuarios[0]).shouldBeTrue()
+        viewModel.enviarARevision(OPERADOR_1).shouldBeTrue()
 
         with(guardada.captured) {
             id shouldBe 6

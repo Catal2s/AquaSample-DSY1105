@@ -38,7 +38,7 @@ class ExportadorCsvSpec : StringSpec({
         val lineas = muestrasACsv(ejemplos).split("\r\n")
 
         lineas.size shouldBe 1 + ejemplos.size
-        lineas[1] shouldBe "1;Centro Ficticio Norte;Tren 1;Línea 1;2026-09-22;09:15;0.2;Operador Demo 01;312;38.5;Validado;Muestra sin novedades;"
+        lineas[1] shouldBe "1;Centro Ficticio Norte;Tren 1;Línea 1;2026-09-22;09:15;0.2;U1;312;38.5;Validado;Muestra sin novedades;"
         // Sin calibre la celda queda vacía
         lineas[2] shouldContain ";287;;Observado;"
     }

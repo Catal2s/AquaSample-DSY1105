@@ -17,6 +17,7 @@ import com.aquasample.usuarios.model.Usuario;
 import com.aquasample.usuarios.repository.CodigoRecuperacionRepository;
 import com.aquasample.usuarios.repository.UsuarioRepository;
 import com.aquasample.usuarios.security.JwtService;
+import com.aquasample.usuarios.util.Fechas;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -25,7 +26,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -115,7 +115,7 @@ class AuthServiceTest {
 
         assertThat(r.tipo()).isEqualTo("Bearer");
         assertThat(jwt.validar(r.token()).rol()).isEqualTo(Rol.SUPERVISOR);
-        assertThat(r.expiraEn()).isEqualTo(LocalDateTime.now(reloj).plusHours(8));
+        assertThat(r.expiraEn()).isEqualTo(reloj.instant().plus(Duration.ofHours(8)));
         assertThat(r.usuario().rol()).isEqualTo(Rol.SUPERVISOR);
         assertThat(r.usuario().pantallaInicial()).isEqualTo("bandeja");
         assertThat(r.usuario().permisos()).contains(Accion.REVISAR_MUESTRA).doesNotContain(Accion.GESTIONAR_USUARIOS);
@@ -176,7 +176,7 @@ class AuthServiceTest {
         assertThat(r.codigo()).matches("\\d{6}");
         assertThat(encoder.matches(r.codigo(), guardado.getValue().getCodigoHash())).isTrue();
         assertThat(r.minutosVigencia()).isEqualTo(15);
-        assertThat(guardado.getValue().getVenceEn()).isEqualTo(LocalDateTime.now(reloj).plusMinutes(15));
+        assertThat(guardado.getValue().getVenceEn()).isEqualTo(Fechas.ahora(reloj).plusMinutes(15));
         assertThat(guardado.getValue().getUsuarioId()).isEqualTo(1L);
         assertThat(anterior.isUsado()).as("el codigo anterior queda invalidado").isTrue();
     }
@@ -240,8 +240,8 @@ class AuthServiceTest {
         c.setId(10L);
         c.setUsuarioId(1L);
         c.setCodigoHash(encoder.encode(valor));
-        c.setCreadoEn(LocalDateTime.now(reloj));
-        c.setVenceEn(LocalDateTime.now(reloj).plusMinutes(15));
+        c.setCreadoEn(Fechas.ahora(reloj));
+        c.setVenceEn(Fechas.ahora(reloj).plusMinutes(15));
         return c;
     }
 

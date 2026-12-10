@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -151,12 +152,15 @@ class AuthControllerTest {
     @Test
     void loginCorrecto_da200ConTokenYUsuario() throws Exception {
         when(servicio.login(any())).thenReturn(new LoginResponse("abc.def.ghi", "Bearer",
-                LocalDateTime.of(2026, 12, 9, 18, 0), UsuarioResponse.desde(usuario(Rol.ADMINISTRADOR))));
+                Instant.parse("2026-12-09T21:00:00Z"), UsuarioResponse.desde(usuario(Rol.ADMINISTRADOR))));
         postJson("/api/auth/login", "{\"usuario\":\"admin1\",\"clave\":\"1234\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").value("abc.def.ghi"))
                 .andExpect(jsonPath("$.tipo").value("Bearer"))
-                .andExpect(jsonPath("$.expiraEn").value("2026-12-09T18:00:00"))
+                // Fechas en ISO-8601 UTC con Z, sin fracciones de segundo
+                .andExpect(jsonPath("$.expiraEn").value("2026-12-09T21:00:00Z"))
+                .andExpect(jsonPath("$.usuario.creadoEn").value("2026-12-09T10:00:00Z"))
+                .andExpect(jsonPath("$.usuario.actualizadoEn").value("2026-12-09T10:00:00Z"))
                 .andExpect(jsonPath("$.usuario.rol").value("ADMINISTRADOR"))
                 .andExpect(jsonPath("$.usuario.pantallaInicial").value("administracion"))
                 .andExpect(jsonPath("$.usuario.permisos", hasItem("GESTIONAR_USUARIOS")))
