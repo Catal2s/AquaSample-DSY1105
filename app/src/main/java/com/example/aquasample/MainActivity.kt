@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import com.example.aquasample.data.MuestraRepository
 import com.example.aquasample.ui.navigation.AquaSampleApp
 import com.example.aquasample.ui.theme.AquaSampleTheme
+import com.example.aquasample.data.sync.ProgramadorSincronizacion
 
 class MainActivity : ComponentActivity() {
 
@@ -21,6 +22,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Abre la base de datos Room antes de que las pantallas pidan el repositorio.
         MuestraRepository.inicializar(applicationContext)
+        ProgramadorSincronizacion.programar(applicationContext)
+
         enableEdgeToEdge()
         setContent {
             AquaSampleTheme {
