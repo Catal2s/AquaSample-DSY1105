@@ -15,8 +15,8 @@ data class Usuario(
 ) {
     companion object {
         /**
-         * Operador del que solo se conoce el código (viene en la muestra). El nombre
-         * completo está en el microservicio de usuarios, así que se muestra el código.
+         * Operador del que solo se conoce el código (viene en la muestra). Los ViewModels
+         * ponen el nombre completo con NombresOperadores; si no lo tienen, queda el código.
          */
         fun soloCodigo(codigo: String) = Usuario(id = codigo, nombre = codigo, usuario = "", rol = Rol.OPERADOR)
     }

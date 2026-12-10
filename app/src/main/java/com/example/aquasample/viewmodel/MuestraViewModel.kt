@@ -1,8 +1,11 @@
 package com.example.aquasample.viewmodel
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.example.aquasample.data.DatosFicticios
 import com.example.aquasample.data.MuestraRepository
+import com.example.aquasample.data.sesion.NombresOperadores
+import com.example.aquasample.data.sesion.conNombresDeOperador
 import com.example.aquasample.model.Accion
 import com.example.aquasample.model.Centro
 import com.example.aquasample.model.Conteo
@@ -13,8 +16,11 @@ import com.example.aquasample.model.Rol
 import com.example.aquasample.model.Tren
 import com.example.aquasample.model.Usuario
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -82,14 +88,25 @@ private fun String.aNumero(): Double? = trim().replace(',', '.').toDoubleOrNull(
 
 class MuestraViewModel(
     private val repositorio: MuestraRepository = MuestraRepository.instancia,
-    private val reloj: () -> Date = { Date() }
+    private val reloj: () -> Date = { Date() },
+    /** Código → nombre completo del operador (ver [NombresOperadores]). */
+    nombres: StateFlow<Map<String, String>> = NombresOperadores.actuales
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(estadoInicial())
     val uiState: StateFlow<MuestraUiState> = _uiState.asStateFlow()
 
-    /** Todas las muestras guardadas (para Inicio o la bandeja del supervisor). */
-    val muestras: StateFlow<List<Muestra>> = repositorio.muestras
+    /**
+     * Todas las muestras guardadas (para Inicio o la bandeja del supervisor), con el nombre
+     * completo del operador. Si el nombre no está en la lista, se ve el código.
+     */
+    val muestras: StateFlow<List<Muestra>> =
+        combine(repositorio.muestras, nombres) { lista, nombresActuales -> lista.conNombresDeOperador(nombresActuales) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = repositorio.muestras.value.conNombresDeOperador(nombres.value)
+            )
 
     // ---------- Pantalla: Nueva muestra ----------
 

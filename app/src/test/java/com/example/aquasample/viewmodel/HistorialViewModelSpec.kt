@@ -64,6 +64,25 @@ class HistorialViewModelSpec : StringSpec({
         }
     }
 
+    "muestra el nombre del operador y permite buscarlo; sin nombre queda el código" {
+        val nombres = MutableStateFlow(mapOf("U1" to "Operador Demo 01"))
+        val repositorio = mockk<MuestraRepository>()
+        every { repositorio.muestras } returns muestras
+        viewModel = HistorialViewModel(repositorio, nombres)
+        runTest {
+            observarPantalla()
+            viewModel.uiState.value.muestras.first { it.id == 1 }.operador.nombre shouldBe "Operador Demo 01"
+            viewModel.uiState.value.muestras.first { it.id == 3 }.operador.nombre shouldBe "U2"
+
+            viewModel.buscar("demo 01")
+            idsVisibles() shouldBe listOf(5, 2, 1)
+
+            nombres.value = mapOf("U1" to "Operador Demo 01", "U2" to "Operador Demo 02")
+            viewModel.buscar("demo 02")
+            idsVisibles() shouldBe listOf(4, 3)
+        }
+    }
+
     "el operador solo ve sus propias muestras" {
         runTest {
             observarPantalla()

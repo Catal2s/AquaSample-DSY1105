@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.example.aquasample.data.MuestraRepository
+import com.example.aquasample.data.sesion.NombresOperadores
 import com.example.aquasample.data.sesion.SesionRepository
 import com.example.aquasample.ui.navigation.AquaSampleApp
 import com.example.aquasample.ui.theme.AquaSampleTheme
@@ -24,6 +25,8 @@ class MainActivity : ComponentActivity() {
         MuestraRepository.inicializar(applicationContext)
         // Sesión guardada (token y usuario): se restaura al crear el LoginViewModel.
         SesionRepository.inicializar(applicationContext)
+        // Nombres de los operadores, para verlos en las muestras también sin conexión.
+        NombresOperadores.inicializar(applicationContext)
         enableEdgeToEdge()
         setContent {
             AquaSampleTheme {

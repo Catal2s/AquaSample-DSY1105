@@ -12,6 +12,7 @@ import com.example.aquasample.data.remote.usuarios.RegistroRequest
 import com.example.aquasample.data.remote.usuarios.RestablecerRequest
 import com.example.aquasample.data.remote.usuarios.UsuarioResponse
 import com.example.aquasample.data.remote.usuarios.UsuariosApi
+import com.example.aquasample.data.sesion.NombresOperadores
 import com.example.aquasample.data.sesion.SesionRepository
 import com.example.aquasample.data.sesion.VencimientoToken
 import com.example.aquasample.model.CuentaUsuario
@@ -37,6 +38,7 @@ data class Recuperacion(val mensaje: String, val minutosVigencia: Int, val codig
 class UsuariosRepository(
     private val api: UsuariosApi,
     private val sesion: SesionRepository,
+    private val nombres: NombresOperadores,
     private val ahora: () -> Long = System::currentTimeMillis
 ) {
 
@@ -91,6 +93,30 @@ class UsuariosRepository(
 
     suspend fun cambiarClave(claveActual: String, nuevaClave: String): ResultadoUsuarios<String> =
         llamar(conToken = true, { api.cambiarClave(CambioClaveRequest(claveActual, nuevaClave)) }) { it?.mensaje }
+
+    // ---------- Nombres de los operadores (todos los roles) ----------
+
+    /** Lee los nombres guardados en el teléfono. Sirve sin conexión. */
+    suspend fun nombresGuardados(): Map<String, String> = nombres.cargar()
+
+    /**
+     * Pide GET /api/usuarios/nombres y guarda la lista en el teléfono.
+     * Si falla (sin conexión, por ejemplo), se siguen usando los nombres guardados.
+     */
+    suspend fun actualizarNombres(): ResultadoUsuarios<Map<String, String>> {
+        val resultado = llamar(conToken = true, { api.nombres() }) { lista ->
+            lista?.mapNotNull { n ->
+                val codigo = n.codigo?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val nombre = n.nombreCompleto?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                codigo to nombre
+            }?.toMap()
+        }
+        when (resultado) {
+            is ResultadoUsuarios.Exito -> nombres.guardar(resultado.valor)
+            is ResultadoUsuarios.Fallo -> nombres.cargar()
+        }
+        return resultado
+    }
 
     // ---------- Administración (solo ADMINISTRADOR) ----------
 
@@ -163,7 +189,7 @@ class UsuariosRepository(
 
         /** Instancia compartida. Usa la sesión de MainActivity (SesionRepository.inicializar). */
         val instancia: UsuariosRepository by lazy {
-            UsuariosRepository(ClienteUsuarios.api, SesionRepository.instancia)
+            UsuariosRepository(ClienteUsuarios.api, SesionRepository.instancia, NombresOperadores.instancia)
         }
     }
 }

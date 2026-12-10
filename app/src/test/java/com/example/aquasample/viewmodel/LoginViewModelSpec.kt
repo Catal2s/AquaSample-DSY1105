@@ -14,6 +14,7 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
@@ -43,6 +44,8 @@ class LoginViewModelSpec : StringSpec({
         every { sesionRepo.sesion } returns flujo
         coEvery { sesionRepo.restaurar() } returns null
         coEvery { sesionRepo.cerrar() } answers { flujo.value = null }
+        coEvery { repositorio.nombresGuardados() } returns emptyMap()
+        coEvery { repositorio.actualizarNombres() } returns ResultadoUsuarios.Exito(emptyMap())
     }
 
     afterTest { Dispatchers.resetMain() }
@@ -89,6 +92,60 @@ class LoginViewModelSpec : StringSpec({
         coEvery { repositorio.miPerfil() } returns ResultadoUsuarios.Fallo(null, listOf(SIN_CONEXION))
 
         nuevo().uiState.value.usuarioActual shouldBe guardada.usuario
+    }
+
+    // ---------- Nombres de los operadores ----------
+
+    "al restaurar con conexión usa los nombres guardados y después los actualiza" {
+        val guardada = sesion(Rol.SUPERVISOR, "U3")
+        coEvery { sesionRepo.restaurar() } answers { flujo.value = guardada; guardada }
+        coEvery { repositorio.miPerfil() } returns ResultadoUsuarios.Exito(cuenta(3, rol = Rol.SUPERVISOR))
+
+        nuevo()
+
+        coVerifyOrder {
+            repositorio.nombresGuardados()
+            repositorio.miPerfil()
+            repositorio.actualizarNombres()
+        }
+    }
+
+    "al restaurar sin conexión usa los nombres guardados y no los pide" {
+        val guardada = sesion(Rol.OPERADOR, "U1")
+        coEvery { sesionRepo.restaurar() } answers { flujo.value = guardada; guardada }
+        coEvery { repositorio.miPerfil() } returns ResultadoUsuarios.Fallo(null, listOf(SIN_CONEXION))
+
+        nuevo()
+
+        coVerify(exactly = 1) { repositorio.nombresGuardados() }
+        coVerify(exactly = 0) { repositorio.actualizarNombres() }
+    }
+
+    "sin sesión guardada no lee ni pide nombres" {
+        nuevo()
+        coVerify(exactly = 0) { repositorio.nombresGuardados() }
+        coVerify(exactly = 0) { repositorio.actualizarNombres() }
+    }
+
+    "al iniciar sesión pide los nombres; si fallan, igual entra" {
+        loginResponde(ResultadoUsuarios.Exito(sesion(Rol.OPERADOR, "U1")))
+        coEvery { repositorio.actualizarNombres() } returns ResultadoUsuarios.Fallo(null, listOf(SIN_CONEXION))
+        val vm = nuevo()
+        vm.escribir("operador1", "1234")
+
+        vm.iniciarSesion()
+
+        vm.uiState.value.sesionIniciada.shouldBeTrue()
+        vm.uiState.value.error.shouldBeNull()
+        coVerify(exactly = 1) { repositorio.actualizarNombres() }
+    }
+
+    "si el login falla no pide los nombres" {
+        loginResponde(ResultadoUsuarios.Fallo(401, listOf("Usuario o clave incorrectos")))
+        val vm = nuevo()
+        vm.escribir("operador1", "9999")
+        vm.iniciarSesion()
+        coVerify(exactly = 0) { repositorio.actualizarNombres() }
     }
 
     "si al refrescar el servidor responde 401, la sesión se cierra y vuelve al login" {

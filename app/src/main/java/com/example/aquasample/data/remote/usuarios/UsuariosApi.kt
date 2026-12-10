@@ -45,6 +45,10 @@ interface UsuariosApi {
     @POST("api/usuarios/me/clave")
     suspend fun cambiarClave(@Body cuerpo: CambioClaveRequest): Response<MensajeResponse>
 
+    /** Código y nombre completo de todos los usuarios (también los bloqueados). */
+    @GET("api/usuarios/nombres")
+    suspend fun nombres(): Response<List<NombreUsuarioResponse>>
+
     // ---------- Solo ADMINISTRADOR. {id} es el id numérico, no el código U1 ----------
 
     @GET("api/usuarios")

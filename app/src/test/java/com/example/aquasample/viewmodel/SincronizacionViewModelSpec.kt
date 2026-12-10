@@ -7,11 +7,13 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -58,6 +60,7 @@ class SincronizacionViewModelSpec : StringSpec({
 
     "solo el supervisor (permiso ELIMINAR_MUESTRA) puede eliminar una muestra" {
         val repositorio = mockk<MuestraRepository>(relaxed = true)
+        every { repositorio.muestras } returns MutableStateFlow(emptyList())
         val vm = MuestraViewModel(repositorio)
         vm.eliminar(5, Rol.OPERADOR)
         vm.eliminar(5, Rol.ANALISTA)

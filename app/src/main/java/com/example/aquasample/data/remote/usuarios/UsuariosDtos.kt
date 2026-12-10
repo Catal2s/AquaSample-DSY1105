@@ -65,6 +65,13 @@ data class LoginResponse(
     val usuario: UsuarioResponse? = null
 )
 
+/** GET /api/usuarios/nombres: solo el código y el nombre, sin datos de la cuenta. */
+data class NombreUsuarioResponse(
+    /** U1, U2...: es el operadorId de las muestras. */
+    val codigo: String? = null,
+    val nombreCompleto: String? = null
+)
+
 /** Respuesta de recuperar. `codigo` solo viene en modo demostración. */
 data class RecuperarResponse(
     val mensaje: String? = null,

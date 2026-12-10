@@ -7,6 +7,7 @@ import com.example.aquasample.data.sesion.DatosSesionPrueba.errorJson
 import com.example.aquasample.data.sesion.DatosSesionPrueba.jwt
 import com.example.aquasample.data.sesion.DatosSesionPrueba.sesion
 import com.example.aquasample.data.sesion.DatosSesionPrueba.usuarioJson
+import com.example.aquasample.data.sesion.NombresOperadores
 import com.example.aquasample.data.sesion.SesionRepository
 import com.example.aquasample.model.Rol
 import io.kotest.core.spec.style.StringSpec
@@ -26,26 +27,89 @@ import okhttp3.mockwebserver.RecordedRequest
  */
 class UsuariosRepositorySpec : StringSpec({
 
-    class Caso(val servidor: MockWebServer, val sesion: SesionRepository, val repo: UsuariosRepository) {
+    class Caso(
+        val servidor: MockWebServer,
+        val sesion: SesionRepository,
+        val nombres: NombresOperadores,
+        val repo: UsuariosRepository
+    ) {
         fun responder(codigo: Int, cuerpo: String = "") =
             servidor.enqueue(MockResponse().setResponseCode(codigo).setBody(cuerpo))
 
         fun solicitud(): RecordedRequest = servidor.takeRequest()
     }
 
+    // Archivo de nombres compartido entre casos: simula el teléfono que ya los tenía guardados.
+    var almacenNombres = almacenTemporal()
+    beforeTest { almacenNombres = almacenTemporal() }
+
     suspend fun caso(conSesion: Boolean = false, prueba: suspend Caso.() -> Unit) {
         val servidor = MockWebServer().apply { start() }
         val sesion = SesionRepository(almacenTemporal(), ahora = { 0 })
         if (conSesion) sesion.guardar(sesion(Rol.ADMINISTRADOR, "U5"))
         val api = ClienteUsuarios.crear(servidor.url("/").toString()) { sesion.tokenActual }
+        val nombres = NombresOperadores(almacenNombres)
         try {
-            Caso(servidor, sesion, UsuariosRepository(api, sesion, ahora = { 0 })).prueba()
+            Caso(servidor, sesion, nombres, UsuariosRepository(api, sesion, nombres, ahora = { 0 })).prueba()
         } finally {
             servidor.shutdown()
         }
     }
 
     fun ResultadoUsuarios<*>.fallo() = this as ResultadoUsuarios.Fallo
+
+    // ---------- Nombres de los operadores ----------
+
+    "actualizarNombres pide la lista con el token y la guarda en el teléfono" {
+        caso(conSesion = true) {
+            responder(200, """[{"codigo":"U1","nombreCompleto":"Operador Demo 01"},{"codigo":"U4","nombreCompleto":"Analista Demo"}]""")
+
+            val r = repo.actualizarNombres()
+
+            val enviada = solicitud()
+            enviada.method shouldBe "GET"
+            enviada.path shouldBe "/api/usuarios/nombres"
+            enviada.getHeader("Authorization") shouldBe "Bearer ${sesion.tokenActual}"
+            (r as ResultadoUsuarios.Exito).valor shouldBe mapOf("U1" to "Operador Demo 01", "U4" to "Analista Demo")
+            nombres.nombres.value shouldBe r.valor
+            // Otra instancia (la app abierta de nuevo) los lee del archivo.
+            NombresOperadores(almacenNombres).cargar() shouldBe r.valor
+        }
+    }
+
+    "actualizarNombres descarta filas sin código o sin nombre" {
+        caso(conSesion = true) {
+            responder(200, """[{"codigo":" U1 ","nombreCompleto":" Operador Demo 01 "},{"codigo":"","nombreCompleto":"X"},{"codigo":"U9"},{"nombreCompleto":"Sin codigo"}]""")
+            (repo.actualizarNombres() as ResultadoUsuarios.Exito).valor shouldBe mapOf("U1" to "Operador Demo 01")
+        }
+    }
+
+    "sin conexión actualizarNombres falla pero quedan los nombres guardados" {
+        NombresOperadores(almacenNombres).guardar(mapOf("U1" to "Operador Demo 01"))
+        caso(conSesion = true) {
+            servidor.shutdown()
+            repo.actualizarNombres().fallo().mensaje shouldBe UsuariosRepository.SIN_CONEXION
+            nombres.nombres.value shouldBe mapOf("U1" to "Operador Demo 01")
+            nombres.nombreDe("U1") shouldBe "Operador Demo 01"
+            nombres.nombreDe("U7") shouldBe "U7"
+        }
+    }
+
+    "nombresGuardados lee la lista sin llamar al servidor" {
+        NombresOperadores(almacenNombres).guardar(mapOf("U2" to "Operador Demo 02"))
+        caso(conSesion = true) {
+            repo.nombresGuardados() shouldBe mapOf("U2" to "Operador Demo 02")
+            servidor.requestCount shouldBe 0
+        }
+    }
+
+    "actualizarNombres con 401 cierra la sesión" {
+        caso(conSesion = true) {
+            responder(401, errorJson(401, "El token no es valido o ya vencio. Inicia sesion de nuevo"))
+            repo.actualizarNombres().fallo().sesionCerrada.shouldBeTrue()
+            sesion.sesion.value.shouldBeNull()
+        }
+    }
 
     // ---------- Login ----------
 

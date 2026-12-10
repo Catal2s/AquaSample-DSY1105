@@ -21,7 +21,12 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import java.util.Calendar
 import java.util.Date
 
@@ -40,6 +45,7 @@ private val OPERADOR_1 = Usuario(id = "U1", nombre = "Operador Demo 01", usuario
  * El repositorio se simula con MockK: así se prueba solo la lógica del ViewModel,
  * sin base de datos, y se puede verificar qué le pide el ViewModel al repositorio.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class MuestraViewModelSpec : StringSpec({
 
     lateinit var repositorio: MuestraRepository
@@ -48,12 +54,16 @@ class MuestraViewModelSpec : StringSpec({
     var ahora = AHORA
 
     beforeTest {
+        // muestras se combina con los nombres en viewModelScope, que usa Dispatchers.Main.
+        Dispatchers.setMain(UnconfinedTestDispatcher())
         ahora = AHORA
         repositorio = mockk(relaxed = true)
         every { repositorio.muestras } returns MutableStateFlow(DatosFicticios.muestrasEjemplo)
         every { repositorio.siguienteId() } returns 6
         viewModel = MuestraViewModel(repositorio = repositorio, reloj = { ahora })
     }
+
+    afterTest { Dispatchers.resetMain() }
 
     /** Completa la primera pantalla con datos válidos (la fecha y la hora se marcan solas). */
     fun llenarDatosValidos() {
@@ -68,6 +78,28 @@ class MuestraViewModelSpec : StringSpec({
         viewModel.onIndividuosChange("310")
         viewModel.onCalibreChange("38.5")
         viewModel.onFotoChange("/fotos/muestra_1.jpg")
+    }
+
+    // ---------- Nombre del operador ----------
+
+    "las muestras muestran el nombre completo del operador y el código si no está en la lista" {
+        val nombres = MutableStateFlow(mapOf("U1" to "Operador Demo 01"))
+        val vm = MuestraViewModel(repositorio = repositorio, reloj = { ahora }, nombres = nombres)
+
+        val porId = vm.muestras.value.associate { it.id to it.operador }
+        porId.getValue(1).nombre shouldBe "Operador Demo 01"
+        porId.getValue(1).id shouldBe "U1"
+        porId.getValue(3).nombre shouldBe "U2"
+    }
+
+    "si llegan nombres nuevos, las muestras se actualizan solas" {
+        val nombres = MutableStateFlow(emptyMap<String, String>())
+        val vm = MuestraViewModel(repositorio = repositorio, reloj = { ahora }, nombres = nombres)
+        vm.muestras.value.first { it.id == 3 }.operador.nombre shouldBe "U2"
+
+        nombres.value = mapOf("U2" to "Operador Demo 02")
+
+        vm.muestras.value.first { it.id == 3 }.operador.nombre shouldBe "Operador Demo 02"
     }
 
     // ---------- Estado inicial y selección de centro / tren / línea ----------

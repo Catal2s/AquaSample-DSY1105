@@ -38,6 +38,9 @@ data class LoginUiState(
  * Después pide GET /api/usuarios/me para traer el rol actualizado; si responde 401 o la
  * cuenta está bloqueada, la sesión se cierra y la app vuelve al login.
  *
+ * Al entrar (y al restaurar, si hay conexión) descarga los nombres de los operadores
+ * (GET /api/usuarios/nombres) para mostrarlos en las muestras.
+ *
  * [usuarioActual][LoginUiState.usuarioActual] sigue a la sesión guardada: si cualquier
  * pantalla recibe un 401, la sesión se borra y aquí queda null.
  */
@@ -84,6 +87,8 @@ class LoginViewModel(
                     // La clave no queda en memoria después de entrar.
                     _uiState.update { it.copy(cargando = false, clave = "") }
                     sincronizarUsuario()
+                    // Nombres de los operadores para las muestras. Si falla, quedan los guardados.
+                    repositorio.actualizarNombres()
                 }
                 is ResultadoUsuarios.Fallo -> _uiState.update {
                     it.copy(cargando = false, error = resultado.mensaje)
@@ -104,8 +109,12 @@ class LoginViewModel(
         _uiState.update { it.copy(restaurando = false) }
         // Sin conexión se sigue con la sesión guardada; un 401 la cierra dentro del repositorio.
         if (guardada != null) {
-            repositorio.miPerfil()
+            // Primero los nombres guardados, para verlos aunque no haya conexión.
+            repositorio.nombresGuardados()
+            val perfil = repositorio.miPerfil()
             sincronizarUsuario()
+            // Con conexión se actualiza la lista (puede haber operadores nuevos).
+            if (perfil is ResultadoUsuarios.Exito) repositorio.actualizarNombres()
         }
     }
 
