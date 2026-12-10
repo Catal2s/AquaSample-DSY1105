@@ -133,7 +133,7 @@ Microservicio de usuarios (130 pruebas), desde la carpeta `backend-usuarios`. Us
 .\mvnw.cmd test
 ```
 
-App, desde la raíz:
+App (256 pruebas unitarias, con las de sesión y cuentas), desde la raíz. Las unitarias usan un servidor falso y no necesitan los backends:
 
 ```powershell
 .\gradlew.bat testDebugUnitTest          # unitarias, no necesita emulador
