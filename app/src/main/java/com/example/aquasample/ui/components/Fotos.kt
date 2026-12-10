@@ -1,5 +1,7 @@
 package com.example.aquasample.ui.components
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,6 +38,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import coil3.compose.AsyncImage
 import com.example.aquasample.data.FotoStorage
 import java.io.File
@@ -131,6 +136,25 @@ fun SelectorFoto(
         rutaPendiente = null
     }
 
+    var avisoCamara by remember { mutableStateOf<String?>(null) }
+    var mostrarCamaraX by rememberSaveable { mutableStateOf(false) }
+
+    // Cámara del sistema: respaldo si CameraX no puede abrirse o si se rechaza el permiso.
+    val lanzarCamaraSistema: () -> Unit = {
+        try {
+            val archivo = FotoStorage.crearArchivo(contexto)
+            rutaPendiente = archivo.absolutePath
+            avisoCamara = null
+            camara.launch(FotoStorage.uriParaCamara(contexto, archivo))
+        } catch (e: Exception) {
+            avisoCamara = "No hay una app de cámara disponible en este teléfono."
+        }
+    }
+
+    val pedirPermisoCamara = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { concedido ->
+        if (concedido) mostrarCamaraX = true else lanzarCamaraSistema()
+    }
+
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = "Foto de la muestra",
@@ -142,9 +166,13 @@ fun SelectorFoto(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = {
-                    val archivo = FotoStorage.crearArchivo(contexto)
-                    rutaPendiente = archivo.absolutePath
-                    camara.launch(FotoStorage.uriParaCamara(contexto, archivo))
+                    if (ContextCompat.checkSelfPermission(contexto, Manifest.permission.CAMERA) ==
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        mostrarCamaraX = true
+                    } else {
+                        pedirPermisoCamara.launch(Manifest.permission.CAMERA)
+                    }
                 },
                 modifier = Modifier.weight(1f)
             ) {
@@ -169,8 +197,30 @@ fun SelectorFoto(
             }
         }
 
-        error?.let {
+        (avisoCamara ?: error)?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+
+    if (mostrarCamaraX) {
+        Dialog(
+            onDismissRequest = { mostrarCamaraX = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                CamaraCaptura(
+                    onFotoTomada = { archivo ->
+                        mostrarCamaraX = false
+                        FotoStorage.borrar(ruta)
+                        onFotoCambiada(archivo.absolutePath)
+                    },
+                    onCerrar = { mostrarCamaraX = false },
+                    onUsarCamaraSistema = {
+                        mostrarCamaraX = false
+                        lanzarCamaraSistema()
+                    }
+                )
+            }
         }
     }
 }
