@@ -21,6 +21,18 @@ if (backendUri.scheme !in setOf("http", "https") || backendUri.host == null) {
     throw GradleException("backend.url no es válida: $backendUrl (ejemplo: http://192.168.1.50:8080/)")
 }
 
+// URL del microservicio de usuarios (login, sesión y cuentas). Se cambia en local.properties
+// (usuarios.url=http://192.168.1.50:8081/). Por defecto es el PC visto desde el emulador.
+val usuariosUrl: String = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText
+    .map { texto -> Properties().apply { load(texto.reader()) }.getProperty("usuarios.url").orEmpty() }
+    .orNull?.trim()?.ifEmpty { null }
+    .let { it ?: "http://10.0.2.2:8081/" }
+    .let { if (it.endsWith("/")) it else "$it/" }
+val usuariosUri: URI = runCatching { URI(usuariosUrl) }.getOrElse { throw GradleException("usuarios.url no es válida: $usuariosUrl") }
+if (usuariosUri.scheme !in setOf("http", "https") || usuariosUri.host == null) {
+    throw GradleException("usuarios.url no es válida: $usuariosUrl (ejemplo: http://192.168.1.50:8081/)")
+}
+
 // Datos de la firma de la APK release. Viven en keystore.properties (en la raíz, fuera de Git).
 // Si el archivo no existe, la app se compila igual (debug) y la release queda sin firmar.
 val propiedadesFirma = Properties().apply {
@@ -41,6 +53,7 @@ android {
         versionCode = 3
         versionName = "1.2.0"
         buildConfigField("String", "BACKEND_URL", "\"$backendUrl\"")
+        buildConfigField("String", "USUARIOS_URL", "\"$usuariosUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -79,13 +92,14 @@ android {
 }
 
 /**
- * Genera res/xml/network_security_config.xml con el host de backend.url.
+ * Genera res/xml/network_security_config.xml con los hosts de backend.url y usuarios.url.
  * Android no permite HTTP por defecto y ese archivo no acepta variables ni rangos de IP,
- * así que se escribe al compilar: HTTP queda permitido solo hacia el backend, en debug y release.
+ * así que se escribe al compilar: HTTP queda permitido solo hacia los dos microservicios, en debug y release.
  */
 abstract class GenerarConfigRed : DefaultTask() {
+    /** Hosts a los que se permite HTTP (sin repetir: normalmente los dos son el mismo PC). */
     @get:Input
-    abstract val host: Property<String>
+    abstract val hosts: SetProperty<String>
 
     @get:OutputDirectory
     abstract val carpeta: DirectoryProperty
@@ -94,22 +108,22 @@ abstract class GenerarConfigRed : DefaultTask() {
     fun generar() {
         val archivo = carpeta.file("xml/network_security_config.xml").get().asFile
         archivo.parentFile.mkdirs()
-        archivo.writeText(
-            """
-            <?xml version="1.0" encoding="utf-8"?>
-            <network-security-config>
-                <base-config cleartextTrafficPermitted="false" />
-                <domain-config cleartextTrafficPermitted="true">
-                    <domain includeSubdomains="false">${host.get()}</domain>
-                </domain-config>
-            </network-security-config>
-            """.trimIndent()
-        )
+        archivo.writeText(buildString {
+            appendLine("""<?xml version="1.0" encoding="utf-8"?>""")
+            appendLine("<network-security-config>")
+            appendLine("""    <base-config cleartextTrafficPermitted="false" />""")
+            appendLine("""    <domain-config cleartextTrafficPermitted="true">""")
+            hosts.get().sorted().forEach { host ->
+                appendLine("""        <domain includeSubdomains="false">$host</domain>""")
+            }
+            appendLine("    </domain-config>")
+            append("</network-security-config>")
+        })
     }
 }
 
 val generarConfigRed = tasks.register<GenerarConfigRed>("generarConfigRed") {
-    host.set(backendUri.host)
+    hosts.set(setOf(backendUri.host, usuariosUri.host))
 }
 
 androidComponents {
@@ -140,6 +154,8 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.gson)
+    implementation(libs.okhttp)
+    implementation(libs.androidx.datastore.preferences)
 
     // Pruebas unitarias (Guía 15): Kotest + JUnit 5 + MockK + corrutinas
     testImplementation(libs.kotest.runner.junit5)
@@ -147,6 +163,8 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
+    // Servidor HTTP falso: prueba que los DTOs calcen con el JSON del contrato (docs/API_USUARIOS.md)
+    testImplementation(libs.okhttp.mockwebserver)
     // Permite que las pruebas antiguas de JUnit 4 sigan corriendo junto a JUnit 5
     testRuntimeOnly(libs.junit.vintage.engine)
 }

@@ -73,15 +73,20 @@ $env:JWT_SECRETO = "un-valor-largo-y-aleatorio-de-al-menos-32-caracteres"
 
 Endpoints y JSON: [API de usuarios](API_USUARIOS.md).
 
-## 3. Configurar la URL del backend en la app
+## 3. Configurar las URLs de los backends en la app
 
-La URL se lee de `local.properties`, en la raíz del proyecto. Android Studio crea ese archivo al abrir el proyecto y no se sube a Git.
+La app usa dos servidores: el de muestras (`backend.url`) y el de usuarios (`usuarios.url`), para el login y las cuentas. Las dos URLs se leen de `local.properties`, en la raíz del proyecto. Android Studio crea ese archivo al abrir el proyecto y no se sube a Git.
 
 ### Emulador
 
-No hay que configurar nada: se usa `http://10.0.2.2:8080/`, que es el PC visto desde el emulador.
+No hay que configurar nada. `10.0.2.2` es el PC visto desde el emulador:
 
-El microservicio de usuarios se llama desde el emulador con `http://10.0.2.2:8081/`. La app todavía no lo usa (es la fase 2): por ahora sirve para probarlo con Swagger o curl.
+| Propiedad | Valor por defecto | Para qué |
+|---|---|---|
+| `backend.url` | `http://10.0.2.2:8080/` | Muestras y fotos |
+| `usuarios.url` | `http://10.0.2.2:8081/` | Login, sesión, registro, perfil y administración |
+
+Para iniciar sesión, el microservicio de usuarios debe estar levantado. Si no responde, el login muestra "No se pudo conectar con el servidor de usuarios". Una sesión ya iniciada sigue funcionando sin conexión hasta que el token vence (8 horas).
 
 ### Teléfono físico
 
@@ -90,12 +95,13 @@ El microservicio de usuarios se llama desde el emulador con `http://10.0.2.2:808
 3. Agregar en `local.properties` (con tu IP):
    ```properties
    backend.url=http://192.168.1.50:8080/
+   usuarios.url=http://192.168.1.50:8081/
    ```
-4. Levantar el backend. Si Windows pregunta, permitir Java en el Firewall para **redes privadas**. La red WiFi debe estar marcada como privada.
-5. Comprobar en el navegador del teléfono: `http://192.168.1.50:8080/api/muestras`.
+4. Levantar los dos backends. Si Windows pregunta, permitir Java en el Firewall para **redes privadas**. La red WiFi debe estar marcada como privada.
+5. Comprobar en el navegador del teléfono: `http://192.168.1.50:8080/api/muestras` y `http://192.168.1.50:8081/swagger-ui.html`.
 6. **Recompilar e instalar de nuevo la app.** La IP queda dentro del APK: si cambia, hay que repetir estos pasos.
 
-Al compilar se genera `network_security_config.xml`, que permite HTTP solo hacia esa dirección. Para volver al emulador, borrar la línea `backend.url` y recompilar.
+Al compilar se genera `network_security_config.xml`, que permite HTTP solo hacia los hosts de `backend.url` y `usuarios.url` (si son el mismo PC, aparece una vez). Para volver al emulador, borrar las dos líneas y recompilar.
 
 ## 4. Ejecutar la app
 
@@ -151,7 +157,7 @@ App, desde la raíz:
 
 Revisar en este orden:
 
-1. ¿El backend está levantado? Abrir `http://localhost:8080/api/muestras` en el PC.
+1. ¿Los backends están levantados? Abrir `http://localhost:8080/api/muestras` y `http://localhost:8081/swagger-ui.html` en el PC.
 2. ¿Abre `http://IP_DEL_PC:8080/api/muestras` en el navegador del teléfono? Si no, es la red o el Firewall. Algunas WiFi no dejan que los equipos se vean; se puede usar la zona WiFi de un teléfono.
 3. ¿Cambió la IP? Repetir `ipconfig`, actualizar `local.properties`, recompilar e instalar.
 4. ¿Se permitió el permiso de red local? (Android 17)
