@@ -20,6 +20,9 @@ flowchart TB
         VM --> REPOM["CondicionesMarinasRepositoryOpenMeteo"]
         REPO --> ROOM[("Room: aquasample.db")]
         REPO --> SYNC["SincronizadorMuestras"]
+        REPO --> WM["ProgramadorSincronizacion"]
+        WM --> WK["SincronizacionWorker"]
+        WK -->|"sincronizarPendientes()"| REPO
         SYNC --> ROOM
         SYNC --> CB["ClienteBackend (Retrofit)"]
         REPOM --> CM["ClienteOpenMeteo (Retrofit)"]
@@ -49,6 +52,7 @@ La app no necesita internet para registrar muestras: todo se guarda primero en R
 El backend está separado en capas: el Controller recibe la petición, el Service aplica las reglas y el Repository guarda en H2.
 Hay dos clientes Retrofit independientes, uno para nuestro backend y otro para Open-Meteo. Si uno falla, el otro sigue funcionando.
 Las condiciones marinas se consultan en el momento y no se guardan en Room.
+WorkManager reintenta el envío cuando vuelve la red, aunque la app esté cerrada.
 El microservicio de usuarios es independiente: tiene su propio puerto (8081) y su propia base (`data/usuarios`). No comparte tablas con el de muestras; se relacionan por el código del usuario (`U1`, `U2`...), que es el `operadorId` de las muestras.
 La línea punteada es la conexión de la fase 2: hoy la app todavía usa los usuarios fijos de `DatosFicticios`.
 
@@ -156,7 +160,7 @@ sequenceDiagram
 Una muestra nueva usa el PUT (con el id de la app, para no duplicar al reintentar) y, si tiene foto, el POST. El PATCH se usa cuando alguien la revisa o la marca como corregida.
 Un error 5xx, 408 o 429 también la deja PENDIENTE. Un rechazo (400, 403, 404 o 409) la deja en ERROR, salvo que el 409 sea de un envío que ya había llegado.
 El botón Sincronizar primero sube y después baja `GET /api/muestras`, sin pisar los cambios locales pendientes. Si se elimina una muestra, se envía un DELETE.
-Hoy el envío se intenta al guardar, revisar o eliminar, y con el botón. Todavía no hay WorkManager que reintente solo.
+El envío se intenta al guardar, revisar o eliminar, y con el botón. Además, `ProgramadorSincronizacion` encola un trabajo único de **WorkManager** al abrir la app y después de cada cambio local, con la restricción `NetworkType.CONNECTED`. Cuando hay red, `SincronizacionWorker` llama a `MuestraRepository.instancia.sincronizarPendientes()`: si ya no queda nada devuelve `Result.success()` y, si falta algo, `Result.retry()` con backoff exponencial desde 30 segundos. Se usa `ExistingWorkPolicy.APPEND_OR_REPLACE` sobre el nombre `sincronizacion-pendientes`, así que no se duplica la cola ni se pierde un guardado nuevo mientras el Worker anterior sigue corriendo.
 
 ## 4. Estados de la revisión
 
