@@ -17,11 +17,11 @@ import java.util.Base64
 /** Datos y ayudas compartidas por las pruebas de sesión y usuarios. */
 object DatosSesionPrueba {
 
-    /**
-     * exp del token de ejemplo del contrato: 2026-12-10T06:59:20Z, que en Chile (UTC-3)
-     * es el expiraEn "2026-12-10T03:59:20" de la misma respuesta.
-     */
+    /** Vencimiento del ejemplo del contrato, en segundos: expiraEn "2026-12-10T06:59:20Z". */
     const val EXP_SEGUNDOS = 1796885960L
+
+    /** expiraEn del ejemplo del contrato (UTC con Z). Es el mismo instante que [EXP_SEGUNDOS]. */
+    const val EXPIRA_EN = "2026-12-10T06:59:20Z"
 
     /**
      * DataStore en memoria. DataStore en un archivo falla en Windows desde la segunda escritura
@@ -70,7 +70,7 @@ object DatosSesionPrueba {
 
     fun sesion(rol: Rol = Rol.OPERADOR, codigo: String = "U1", venceEnMillis: Long = Long.MAX_VALUE) = Sesion(
         token = "token-$codigo",
-        expiraEn = "2026-12-10T03:59:20",
+        expiraEn = EXPIRA_EN,
         venceEnMillis = venceEnMillis,
         usuario = cuenta(id = codigo.drop(1).toLong(), codigo = codigo, rol = rol).aUsuario()
     )

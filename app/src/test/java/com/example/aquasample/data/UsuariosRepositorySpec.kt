@@ -1,6 +1,7 @@
 package com.example.aquasample.data
 
 import com.example.aquasample.data.remote.usuarios.ClienteUsuarios
+import com.example.aquasample.data.sesion.DatosSesionPrueba.EXPIRA_EN
 import com.example.aquasample.data.sesion.DatosSesionPrueba.EXP_SEGUNDOS
 import com.example.aquasample.data.sesion.DatosSesionPrueba.almacenTemporal
 import com.example.aquasample.data.sesion.DatosSesionPrueba.errorJson
@@ -50,7 +51,7 @@ class UsuariosRepositorySpec : StringSpec({
         val api = ClienteUsuarios.crear(servidor.url("/").toString()) { sesion.tokenActual }
         val nombres = NombresOperadores(almacenNombres)
         try {
-            Caso(servidor, sesion, nombres, UsuariosRepository(api, sesion, nombres, ahora = { 0 })).prueba()
+            Caso(servidor, sesion, nombres, UsuariosRepository(api, sesion, nombres)).prueba()
         } finally {
             servidor.shutdown()
         }
@@ -113,10 +114,10 @@ class UsuariosRepositorySpec : StringSpec({
 
     // ---------- Login ----------
 
-    "login correcto guarda token, vencimiento del exp y datos del usuario" {
+    "login correcto guarda token, vencimiento de expiraEn y datos del usuario" {
         caso {
             val token = jwt()
-            responder(200, """{"token":"$token","tipo":"Bearer","expiraEn":"2026-12-10T03:59:20","usuario":${usuarioJson()}}""")
+            responder(200, """{"token":"$token","tipo":"Bearer","expiraEn":"$EXPIRA_EN","usuario":${usuarioJson()}}""")
 
             val r = repo.login(" operador1 ", "1234")
 
@@ -128,7 +129,7 @@ class UsuariosRepositorySpec : StringSpec({
 
             val s = (r as ResultadoUsuarios.Exito).valor
             s.token shouldBe token
-            s.expiraEn shouldBe "2026-12-10T03:59:20"
+            s.expiraEn shouldBe EXPIRA_EN
             s.venceEnMillis shouldBe EXP_SEGUNDOS * 1000
             s.usuario.id shouldBe "U1"
             s.usuario.usuario shouldBe "operador1"
@@ -157,11 +158,32 @@ class UsuariosRepositorySpec : StringSpec({
         }
     }
 
+    "el vencimiento sale de expiraEn aunque el token diga otra cosa" {
+        caso {
+            // El token es opaco para la app: su exp (año 2000) no se usa.
+            responder(200, """{"token":"${jwt(expSegundos = 946684800)}","tipo":"Bearer","expiraEn":"$EXPIRA_EN","usuario":${usuarioJson()}}""")
+            (repo.login("operador1", "1234") as ResultadoUsuarios.Exito).valor.venceEnMillis shouldBe EXP_SEGUNDOS * 1000
+
+            responder(200, """{"token":"opaco","tipo":"Bearer","expiraEn":"$EXPIRA_EN","usuario":${usuarioJson()}}""")
+            (repo.login("operador1", "1234") as ResultadoUsuarios.Exito).valor.venceEnMillis shouldBe EXP_SEGUNDOS * 1000
+        }
+    }
+
+    "login sin expiraEn, o con expiraEn sin zona, no inicia sesión" {
+        caso {
+            responder(200, """{"token":"${jwt()}","tipo":"Bearer","usuario":${usuarioJson()}}""")
+            repo.login("operador1", "1234").fallo().mensaje shouldBe UsuariosRepository.RESPUESTA_INVALIDA
+            responder(200, """{"token":"${jwt()}","tipo":"Bearer","expiraEn":"2026-12-10T03:59:20","usuario":${usuarioJson()}}""")
+            repo.login("operador1", "1234").fallo().mensaje shouldBe UsuariosRepository.RESPUESTA_INVALIDA
+            sesion.sesion.value.shouldBeNull()
+        }
+    }
+
     "login con respuesta incompleta no inicia sesión" {
         caso {
-            responder(200, """{"token":"","usuario":${usuarioJson()}}""")
+            responder(200, """{"token":"","expiraEn":"$EXPIRA_EN","usuario":${usuarioJson()}}""")
             repo.login("operador1", "1234").fallo().mensaje shouldBe UsuariosRepository.RESPUESTA_INVALIDA
-            responder(200, """{"token":"t","usuario":${usuarioJson(rol = "JEFE")}}""")
+            responder(200, """{"token":"t","expiraEn":"$EXPIRA_EN","usuario":${usuarioJson(rol = "JEFE")}}""")
             repo.login("operador1", "1234").fallo().mensaje shouldBe UsuariosRepository.RESPUESTA_INVALIDA
             sesion.sesion.value.shouldBeNull()
         }

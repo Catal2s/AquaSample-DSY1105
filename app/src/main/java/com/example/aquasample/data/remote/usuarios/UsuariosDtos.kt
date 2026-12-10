@@ -57,7 +57,7 @@ data class UsuarioResponse(
     val actualizadoEn: String? = null
 )
 
-/** Respuesta del login. `expiraEn` es la hora del servidor (yyyy-MM-ddTHH:mm:ss). */
+/** Respuesta del login. `expiraEn` es el vencimiento del token en UTC con Z (2026-12-10T06:59:20Z). */
 data class LoginResponse(
     val token: String? = null,
     val tipo: String? = null,

@@ -38,8 +38,7 @@ data class Recuperacion(val mensaje: String, val minutosVigencia: Int, val codig
 class UsuariosRepository(
     private val api: UsuariosApi,
     private val sesion: SesionRepository,
-    private val nombres: NombresOperadores,
-    private val ahora: () -> Long = System::currentTimeMillis
+    private val nombres: NombresOperadores
 ) {
 
     // ---------- Públicos ----------
@@ -49,10 +48,12 @@ class UsuariosRepository(
         val resultado = llamar(conToken = false, { api.login(LoginRequest(usuario.trim(), clave)) }) { r ->
             val token = r?.token?.takeIf { it.isNotBlank() } ?: return@llamar null
             val cuenta = r.usuario?.aCuenta() ?: return@llamar null
+            // expiraEn (UTC con Z) es la única fuente del vencimiento. Sin él la respuesta no sirve.
+            val venceEnMillis = VencimientoToken.desdeExpiraEn(r.expiraEn) ?: return@llamar null
             Sesion(
                 token = token,
-                expiraEn = r.expiraEn.orEmpty(),
-                venceEnMillis = VencimientoToken.calcular(token, r.expiraEn, ahora()),
+                expiraEn = r.expiraEn.orEmpty().trim(),
+                venceEnMillis = venceEnMillis,
                 usuario = cuenta.aUsuario()
             )
         }

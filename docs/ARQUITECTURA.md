@@ -520,7 +520,7 @@ sequenceDiagram
 4. Si el servidor responde 401, o 403 por cuenta bloqueada, `UsuariosRepository` cierra la sesión y la app vuelve al login.
 5. **Nombres de los operadores.** Las muestras solo traen el código (`U1`). Al entrar, y al restaurar la sesión si hay conexión, la app pide `GET /api/usuarios/nombres` y guarda la lista con DataStore (`NombresOperadores`, archivo aparte de la sesión). `MuestraViewModel` y `HistorialViewModel` combinan las muestras con esa lista, así tarjetas, detalle, comparación y exportaciones muestran el nombre completo. Sin conexión se usa la lista guardada; si un código no está, se muestra el código.
 
-El vencimiento se toma del campo `exp` del token. `expiraEn` llega con la hora del servidor sin zona horaria, y en un emulador en UTC se desfasaría.
+El vencimiento se toma solo de `expiraEn`, que el servidor envía en UTC con `Z` (`2026-12-10T06:59:20Z`): es un instante exacto y no depende de la zona horaria del teléfono ni del servidor. La app no lee el contenido del token; lo valida el servidor en cada solicitud. Si `expiraEn` falta o no tiene ese formato, el login se trata como respuesta inválida.
 
 ---
 

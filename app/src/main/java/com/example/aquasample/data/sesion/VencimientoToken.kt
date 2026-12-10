@@ -1,44 +1,32 @@
 package com.example.aquasample.data.sesion
 
-import com.google.gson.JsonParser
-import okio.ByteString.Companion.decodeBase64
-import java.text.ParseException
+import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 
 /**
- * Calcula cuándo vence un token, en milisegundos.
+ * Cuándo vence la sesión, en milisegundos, a partir de `expiraEn` del login.
  *
- * `expiraEn` llega con la hora del servidor y sin zona horaria. Si el emulador está en
- * UTC y el PC en Chile, compararla con el reloj del teléfono daría 3 horas de diferencia.
- * Por eso se usa primero el campo `exp` del token, que es un instante exacto (segundos
- * desde 1970). La app no verifica la firma: eso lo hace el servidor en cada solicitud.
+ * El servidor envía `expiraEn` en ISO-8601 UTC con Z (`2026-12-10T06:59:20Z`): es un
+ * instante exacto, así que no depende de la zona horaria del teléfono ni del servidor.
+ * Es la única fuente del vencimiento. La app no lee el contenido del token: lo trata como
+ * un texto opaco y el servidor es quien lo valida en cada solicitud.
  */
 object VencimientoToken {
 
-    /** Duración del token según el contrato. Solo se usa si no se pudo leer nada. */
-    private const val OCHO_HORAS = 8 * 60 * 60 * 1000L
+    private const val FORMATO = "yyyy-MM-dd'T'HH:mm:ss'Z'"
 
-    fun calcular(token: String, expiraEn: String?, ahoraMillis: Long): Long =
-        desdeToken(token)
-            ?: expiraEn?.let(::desdeFechaLocal)
-            ?: (ahoraMillis + OCHO_HORAS)
-
-    /** Lee `exp` de la parte central del JWT (base64url con JSON). */
-    fun desdeToken(token: String): Long? {
-        val partes = token.split('.')
-        if (partes.size != 3) return null
-        val json = partes[1].decodeBase64()?.utf8() ?: return null
-        val exp = runCatching { JsonParser.parseString(json).asJsonObject.get("exp")?.asLong }.getOrNull()
-        return exp?.times(1000)
-    }
-
-    /** Interpreta `expiraEn` (yyyy-MM-ddTHH:mm:ss) con la zona del teléfono. */
-    fun desdeFechaLocal(expiraEn: String): Long? = try {
-        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
-            .apply { isLenient = false }
-            .parse(expiraEn)?.time
-    } catch (e: ParseException) {
-        null
+    /** Milisegundos desde 1970 (UTC), o null si falta o no tiene el formato del contrato. */
+    fun desdeExpiraEn(expiraEn: String?): Long? {
+        val texto = expiraEn?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val formato = SimpleDateFormat(FORMATO, Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+            isLenient = false
+        }
+        val posicion = ParsePosition(0)
+        val fecha = formato.parse(texto, posicion) ?: return null
+        // Debe leerse el texto completo: "2026-12-10T06:59:20Zabc" no es válido.
+        return if (posicion.index == texto.length) fecha.time else null
     }
 }
