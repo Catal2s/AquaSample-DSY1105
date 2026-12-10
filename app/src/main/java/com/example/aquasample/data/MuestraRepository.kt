@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.example.aquasample.data.sync.ProgramadorSincronizacion
 
 /**
  * Repositorio de muestras respaldado por Room (SQLite).
@@ -37,7 +38,9 @@ class MuestraRepository(
     private val dao: MuestraDao,
     private val alcance: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     /** null en pruebas que no usan el backend. */
-    private val sincronizador: SincronizadorMuestras? = null
+    private val sincronizador: SincronizadorMuestras? = null,
+    /** Se ejecuta después de cada cambio local para que WorkManager lo reintente si falla la red.*/
+    private val programarSincronizacion: () -> Unit = {}
 ) {
 
     /** Todas las filas, incluidas las que esperan ser eliminadas en el servidor. */
@@ -57,6 +60,7 @@ class MuestraRepository(
         alcance.launch {
             dao.insertar(muestra.aEntidad())
             sincronizador?.subir()
+            programarSincronizacion()
         }
     }
 
@@ -77,6 +81,7 @@ class MuestraRepository(
                 sincronizador.cambiarEstadoLocal(id, estado.name, comentario, rol)
                 sincronizador.subir()
             }
+            programarSincronizacion()
         }
     }
 
@@ -85,6 +90,7 @@ class MuestraRepository(
         alcance.launch {
             sincronizador?.eliminarLocal(id, rol)
             sincronizador?.subir()
+            programarSincronizacion()
         }
     }
 
@@ -140,7 +146,10 @@ class MuestraRepository(
                         dao = base.muestraSyncDao(),
                         api = ClienteBackend.api,
                         fotos = LectorFotosAndroid(contexto.applicationContext)
-                    )
+                    ),
+                    programarSincronizacion = {
+                        ProgramadorSincronizacion.programar(contexto.applicationContext)
+                    }
                 )
                 repo.sembrarSiEstaVacia()
                 _instancia = repo

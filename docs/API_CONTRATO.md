@@ -185,7 +185,7 @@ Todos los errores de la API tienen el mismo formato:
 
 ## Notas para la sincronización
 
-**Cuándo se envía hoy:** al guardar, revisar (aprobar, pedir corrección o marcar corregida) o eliminar una muestra, y con el botón **Sincronizar** del Historial. El reintento automático con **WorkManager está en desarrollo (Javier)**.
+**Cuándo se envía:** al guardar, revisar (aprobar, pedir corrección o marcar corregida) o eliminar una muestra, con el botón **Sincronizar** del Historial y de forma automática con **WorkManager**. Al abrir la app y después de cada cambio local se encola un trabajo único con restricción de red; cuando hay internet, `SincronizacionWorker` llama a `MuestraRepository.sincronizarPendientes()`.
 
 1. Si la muestra tiene datos por enviar, se mandan con **PUT** `/api/muestras/{id}` y header `X-Rol: OPERADOR`.
 2. Si tiene una foto por enviar, se sube después con POST `/api/muestras/{id}/foto`, antes de que sea validada.
@@ -193,4 +193,4 @@ Todos los errores de la API tienen el mismo formato:
 4. Con respuesta 2xx se marca la muestra como sincronizada en Room. Con 409 no se reintenta: repetir el mismo envío daría lo mismo. El campo `mensajes` indica la causa.
 5. Las muestras de ejemplo 1 a 5 ya existen en el servidor. Las 1 y 3 están validadas, así que su PUT responde 409.
 6. Al eliminar una muestra que ya está en el servidor, queda oculta como **eliminación pendiente** y se envía el **DELETE** con el rol de quien la eliminó. Un **404 cuenta como éxito**, porque ya no existía. Si nunca llegó al servidor, se borra solo del teléfono.
-7. Cuando esté listo, el Worker debe llamar a `MuestraRepository.instancia.sincronizarPendientes()`: devuelve `true` si no queda nada que reintentar y `false` si hay que reintentar más tarde.
+7. `SincronizacionWorker` llama a `MuestraRepository.instancia.sincronizarPendientes()`: devuelve `true` si no queda nada que reintentar (el trabajo termina en `success`) y `false` si hay que reintentar más tarde (`retry`, con backoff exponencial desde 30 s y restricción `NetworkType.CONNECTED`). El botón **Sincronizar** se mantiene como respaldo manual.
