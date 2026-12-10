@@ -18,6 +18,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -111,6 +112,20 @@ fun LoginScreen(loginViewModel: LoginViewModel, navController: NavController) {
             } else {
                 Text("INGRESAR", fontWeight = FontWeight.Bold)
             }
+        }
+
+        TextButton(
+            onClick = { navController.navigate(Rutas.RECUPERAR_CLAVE) },
+            enabled = !estado.cargando
+        ) {
+            Text("¿Olvidaste tu contraseña?")
+        }
+
+        TextButton(
+            onClick = { navController.navigate(Rutas.REGISTRO) },
+            enabled = !estado.cargando
+        ) {
+            Text("Crear cuenta nueva")
         }
 
         // Usuarios demo y su clave: solo en debug. En la release el texto ni siquiera
