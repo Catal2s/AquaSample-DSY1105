@@ -6,7 +6,8 @@ Microservicio de usuarios (Spring Boot, carpeta `backend-usuarios/`). Maneja reg
 - URL base desde el **emulador Android**: `http://10.0.2.2:8081`
 - URL base desde un **teléfono físico**: `http://IP_DEL_PC:8081` (mismos pasos que en el [contrato de muestras](API_CONTRATO.md#conectar-la-app-desde-un-teléfono-físico), con el puerto 8081)
 - Documentación interactiva: `http://localhost:8081/swagger-ui.html`
-- Formato: JSON (`Content-Type: application/json`). Las fechas con hora son `yyyy-MM-ddTHH:mm:ss`, sin fracciones.
+- Formato: JSON (`Content-Type: application/json`).
+- **Fechas:** `expiraEn`, `creadoEn` y `actualizadoEn` van en ISO-8601 **UTC con `Z`** y sin fracciones: `2026-12-10T06:59:20Z`. La app las convierte a la hora local del teléfono. La única excepción es `fecha` de los errores (ver [Formato de error](#formato-de-error)).
 - Todos los datos son ficticios. Usuarios demo: `operador1`, `operador2`, `supervisor1`, `analista1` y `admin1`, todos con clave `1234`.
 
 ## Índice
@@ -17,7 +18,7 @@ Microservicio de usuarios (Spring Boot, carpeta `backend-usuarios/`). Maneja reg
 - [Formato de error](#formato-de-error)
 - [Validaciones de los campos](#validaciones-de-los-campos)
 - [Objeto Usuario](#objeto-usuario)
-- Endpoints: [registro](#post-apiauthregistro) · [login](#post-apiauthlogin) · [recuperar](#post-apiauthrecuperar) · [restablecer](#post-apiauthrestablecer) · [roles](#get-apiroles) · [mi perfil](#get-apiusuariosme) · [editar perfil](#put-apiusuariosme) · [cambiar clave](#post-apiusuariosmeclave) · [listar](#get-apiusuarios) · [cambiar rol](#patch-apiusuariosidrol) · [bloquear](#patch-apiusuariosidactivo) · [eliminar](#delete-apiusuariosid)
+- Endpoints: [registro](#post-apiauthregistro) · [login](#post-apiauthlogin) · [recuperar](#post-apiauthrecuperar) · [restablecer](#post-apiauthrestablecer) · [roles](#get-apiroles) · [mi perfil](#get-apiusuariosme) · [editar perfil](#put-apiusuariosme) · [cambiar clave](#post-apiusuariosmeclave) · [nombres](#get-apiusuariosnombres) · [listar](#get-apiusuarios) · [cambiar rol](#patch-apiusuariosidrol) · [bloquear](#patch-apiusuariosidactivo) · [eliminar](#delete-apiusuariosid)
 - [Qué pantalla usa cada endpoint](#qué-pantalla-usa-cada-endpoint)
 - [Para las pantallas (Daniel)](#para-las-pantallas-daniel)
 
@@ -28,7 +29,7 @@ Microservicio de usuarios (Spring Boot, carpeta `backend-usuarios/`). Maneja reg
    ```
    Authorization: Bearer eyJhbGciOiJIUzM4NCJ9...
    ```
-3. El token **vence en 8 horas** (`expiraEn` en la respuesta del login). Si vence, el servidor responde **401** y la app debe volver al login.
+3. El token **vence en 8 horas**. `expiraEn` (en UTC con `Z`) es el mismo instante que el `exp` del token, así que la app puede usar solo `expiraEn` para saber cuándo vence. Si vence, el servidor responde **401** y la app debe volver al login.
 4. "Cerrar sesión" es borrar el token guardado en la app. No hay endpoint de logout.
 
 Cómo interpretar los códigos:
@@ -67,6 +68,7 @@ Los permisos y la pantalla inicial vienen en el login y en `/me`. La app tiene l
 | GET | `/api/usuarios/me` | Con token (todos) | 200, 401, 403 |
 | PUT | `/api/usuarios/me` | Con token (todos) | 200, 400, 401, 403, 409 |
 | POST | `/api/usuarios/me/clave` | Con token (todos) | 200, 400, 401, 403 |
+| GET | `/api/usuarios/nombres` | Con token (todos, permiso `CONSULTAR_HISTORIAL`) | 200, 401, 403 |
 | GET | `/api/usuarios` | ADMINISTRADOR | 200, 400, 401, 403 |
 | PATCH | `/api/usuarios/{id}/rol` | ADMINISTRADOR | 200, 400, 401, 403, 404, 409 |
 | PATCH | `/api/usuarios/{id}/activo` | ADMINISTRADOR | 200, 400, 401, 403, 404, 409 |
@@ -92,6 +94,7 @@ Todos los errores tienen la misma forma que en el microservicio de muestras:
 
 - En los errores de validación (400), cada mensaje empieza con el **nombre del campo** y dos puntos (`clave: ...`). La app puede separarlo para mostrar el error debajo del campo correcto. Los mensajes vienen ordenados alfabéticamente.
 - En los demás errores hay un solo mensaje, sin nombre de campo, listo para mostrarse.
+- `fecha` es la hora del servidor **sin zona** (`yyyy-MM-ddTHH:mm:ss`), igual que en el microservicio de muestras, para que los dos servicios devuelvan el error con el mismo formato. Solo sirve para revisar logs; la app no la usa.
 - Los mensajes van **sin tildes** (el código del backend es ASCII). Si se quieren mostrar con tildes, la app puede traducir los conocidos con un mapa; si llega uno desconocido, se muestra tal cual.
 
 Errores generales que pueden salir en cualquier endpoint:
@@ -148,8 +151,8 @@ Lo devuelven el registro, el login (dentro de `usuario`), `/me`, el listado y lo
   "activo": true,
   "permisos": ["REGISTRAR_MUESTRA", "CONSULTAR_HISTORIAL", "EDITAR_PERFIL"],
   "pantallaInicial": "inicio",
-  "creadoEn": "2026-12-09T19:58:55",
-  "actualizadoEn": "2026-12-09T19:58:55"
+  "creadoEn": "2026-12-09T22:58:55Z",
+  "actualizadoEn": "2026-12-09T22:58:55Z"
 }
 ```
 
@@ -162,6 +165,7 @@ Lo devuelven el registro, el login (dentro de `usuario`), `/me`, el listado y lo
 | `activo` | Boolean | `false` = bloqueado |
 | `permisos` | Lista de String | Para mostrar u ocultar botones |
 | `pantallaInicial` | String | Ruta de la app después del login |
+| `creadoEn`, `actualizadoEn` | String | Fecha en UTC con `Z` (`2026-12-09T22:58:55Z`) |
 
 ---
 
@@ -206,7 +210,7 @@ Inicia sesión con **nombre de usuario o correo** (si el texto tiene `@` se busc
 {
   "token": "eyJhbGciOiJIUzM4NCJ9.eyJpc3MiOiJhcXVhc2FtcGxlLXVzdWFyaW9zIiwic3ViIjoiNSIsImNvZGlnbyI6IlU1Iiwibm9tYnJlVXN1YXJpbyI6ImFkbWluMSIsInJvbCI6IkFETUlOSVNUUkFET1IiLCJpYXQiOjE3OTY4NTcxNjAsImV4cCI6MTc5Njg4NTk2MH0.firma",
   "tipo": "Bearer",
-  "expiraEn": "2026-12-10T03:59:20",
+  "expiraEn": "2026-12-10T06:59:20Z",
   "usuario": {
     "id": 5,
     "codigo": "U5",
@@ -218,8 +222,8 @@ Inicia sesión con **nombre de usuario o correo** (si el texto tiene `@` se busc
     "activo": true,
     "permisos": ["CONSULTAR_HISTORIAL", "EXPORTAR", "GESTIONAR_USUARIOS", "EDITAR_PERFIL"],
     "pantallaInicial": "administracion",
-    "creadoEn": "2026-12-09T19:58:55",
-    "actualizadoEn": "2026-12-09T19:58:55"
+    "creadoEn": "2026-12-09T22:58:55Z",
+    "actualizadoEn": "2026-12-09T22:58:55Z"
   }
 }
 ```
@@ -402,6 +406,38 @@ El token sigue sirviendo después del cambio.
 | `La nueva clave debe ser distinta de la actual` |
 
 > La clave actual incorrecta responde **400, no 401**, para que la app no confunda el error con una sesión vencida.
+
+## GET /api/usuarios/nombres
+
+Con token. Lo pueden usar los 4 roles: pide el permiso `CONSULTAR_HISTORIAL`, que tienen todos. Sirve para mostrar **quién registró cada muestra**: el `operadorId` de una muestra es el `codigo` del usuario.
+
+Devuelve **todos** los usuarios ordenados por `id`, también los bloqueados (sus muestras siguen existiendo). Trae **solo** `codigo` y `nombreCompleto`: nada de correo, rol, estado ni id.
+
+```
+GET /api/usuarios/nombres
+Authorization: Bearer eyJhbGciOiJIUzM4NCJ9...
+```
+
+**200 OK**
+
+```json
+[
+  {"codigo": "U1", "nombreCompleto": "Operador Demo 01"},
+  {"codigo": "U2", "nombreCompleto": "Operador Demo 02"},
+  {"codigo": "U3", "nombreCompleto": "Supervisor Demo"},
+  {"codigo": "U4", "nombreCompleto": "Analista Demo"},
+  {"codigo": "U5", "nombreCompleto": "Administrador Demo"}
+]
+```
+
+**Errores**
+
+| Código | Cuándo |
+|---|---|
+| 401 | Sin token, o token inválido o vencido |
+| 403 | La cuenta está bloqueada (`Tu cuenta esta bloqueada. Contacta a un administrador`) |
+
+> La app guarda la lista en el teléfono para mostrar los nombres sin conexión. Si un código no está en la lista (por ejemplo, un usuario creado después), muestra el código.
 
 ## GET /api/usuarios
 
