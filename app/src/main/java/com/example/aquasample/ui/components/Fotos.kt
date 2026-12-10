@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +47,14 @@ import kotlinx.coroutines.withContext
 @Composable
 fun FotoMuestra(ruta: String?, modifier: Modifier = Modifier) {
     var fallo by remember(ruta) { mutableStateOf(false) }
+    // Zoom: escala actual y desplazamiento de la foto. Se reinician si cambia la ruta.
+    var escala by remember(ruta) { mutableFloatStateOf(1f) }
+    var desplazamiento by remember(ruta) { mutableStateOf(Offset.Zero) }
+    val estadoZoom = rememberTransformableState { cambioZoom, cambioPan, _ ->
+        escala = (escala * cambioZoom).coerceIn(1f, 5f)
+        // Solo se puede arrastrar la foto cuando está ampliada.
+        desplazamiento = if (escala > 1f) desplazamiento + cambioPan else Offset.Zero
+    }
 
     Box(
         modifier = modifier
@@ -56,7 +69,15 @@ fun FotoMuestra(ruta: String?, modifier: Modifier = Modifier) {
                 model = File(ruta),
                 contentDescription = "Foto de la muestra",
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .transformable(estadoZoom, canPan = { escala > 1f })
+                    .graphicsLayer {
+                        scaleX = escala
+                        scaleY = escala
+                        translationX = desplazamiento.x
+                        translationY = desplazamiento.y
+                    },
                 onError = { fallo = true }
             )
         } else {
