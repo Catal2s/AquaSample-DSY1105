@@ -22,6 +22,13 @@ object Rutas {
     /** Gestión de usuarios del administrador. La pantalla la hace Daniel (fase 2). */
     const val ADMINISTRACION = "administracion"
 
+    // Pantallas de cuentas (las hace Daniel). Sus ViewModels ya están listos:
+    // ver "Para las pantallas (Daniel)" en docs/API_USUARIOS.md.
+    const val REGISTRO = "registro"
+    const val RECUPERAR_CLAVE = "recuperar_clave"
+    const val RESTABLECER_CLAVE = "restablecer_clave"
+    const val PERFIL = "perfil"
+
     /** El detalle recibe el id de la muestra en la ruta, por ejemplo "detalle/3". */
     const val ARG_ID_MUESTRA = "idMuestra"
     const val DETALLE = "detalle/{$ARG_ID_MUESTRA}"
