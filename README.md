@@ -373,6 +373,18 @@ Pruebas: [`pruebas-persistencia.md`](docs/capturas/pruebas-persistencia.md). La 
 |-|-|
 |![Historial antes de cerrar](docs/capturas/persistencia-antes.png)|![Historial después de reabrir](docs/capturas/persistencia-despues.png)|
 
+### Sincronización con el backend
+
+Pruebas: [`pruebas-backend.md`](docs/capturas/pruebas-backend.md). Probado en un teléfono físico con el backend corriendo en el PC. Las muestras registradas llegan al backend al sincronizar. Sin conexión, quedan guardadas en el teléfono y se envían cuando el servidor vuelve. Las respuestas del backend están en [`backend-2-api-muestra-6.json`](docs/capturas/backend-2-api-muestra-6.json) y [`backend-6-api-muestra-7.json`](docs/capturas/backend-6-api-muestra-7.json).
+
+|Muestra registrada|Sincronizada con el backend|Backend apagado|
+|-|-|-|
+|![Resumen antes de sincronizar](docs/capturas/backend-1-resumen.png)|![Todo está sincronizado](docs/capturas/backend-2-sincronizar.png)|![Sin conexión con el servidor](docs/capturas/backend-3-sin-conexion.png)|
+
+|Pendiente sin conexión|Backend de vuelta|Historial sincronizado|
+|-|-|-|
+|![Muestra pendiente de sincronización](docs/capturas/backend-4-pendiente.png)|![Enviadas: 1](docs/capturas/backend-5-reconexion.png)|![Todas sincronizadas](docs/capturas/backend-6-sincronizada.png)|
+
 ## Avance por rama
 
 |Rama|Responsable|Contenido|
@@ -390,6 +402,7 @@ Pruebas: [`pruebas-persistencia.md`](docs/capturas/pruebas-persistencia.md). La 
 |`feature/workmanager-sync`|Javier Cataldo|Reintento automático de la sincronización con WorkManager: `SincronizacionWorker`, `ProgramadorSincronizacion`, restricción de red, programación tras cada cambio local y prueba del repositorio|
 |`feature/coil-zoom`|Javier Cataldo|Carga de fotos con Coil 3 (`AsyncImage`) y zoom de 1x a 5x con pellizco y arrastre en la vista previa|
 |`feature/camerax`|Javier Cataldo|Captura con CameraX (`PreviewView` + `ImageCapture`), permiso `CAMERA` y respaldo automático a la cámara del sistema|
+|`feature/evidencia-backend`|Vicente Barrera|Pruebas y capturas de la sincronización con el backend, con y sin conexión|
 
 ## Cómo ejecutar el proyecto
 
