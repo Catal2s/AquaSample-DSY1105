@@ -526,6 +526,34 @@ sequenceDiagram
 
 El vencimiento se toma solo de `expiraEn`, que el servidor envía en UTC con `Z` (`2026-12-10T06:59:20Z`): es un instante exacto y no depende de la zona horaria del teléfono ni del servidor. La app no lee el contenido del token; lo valida el servidor en cada solicitud. Si `expiraEn` falta o no tiene ese formato, el login se trata como respuesta inválida.
 
+## 9. Fotos: captura y visualización
+
+### Captura con CameraX y respaldo
+
+```mermaid
+flowchart TD
+    A["TOMAR FOTO"] --> B{"¿Permiso CAMERA?"}
+    B -- No --> C["Se pide el permiso"]
+    C -- Concedido --> D["CamaraCaptura (CameraX)"]
+    C -- Rechazado --> E["Cámara del sistema (TakePicture)"]
+    D --> F{"¿CameraX inicia?"}
+    F -- Sí --> G["PreviewView + ImageCapture"]
+    F -- No --> E
+    G --> H["Archivo en filesDir/fotos"]
+    E --> H
+```
+
+1. `SelectorFoto` (`ui/components/Fotos.kt`) revisa el permiso `CAMERA`; si falta lo pide con `RequestPermission`.
+2. Si se concede, abre `CamaraCaptura` (`ui/components/CamaraCaptura.kt`) en un `Dialog` a pantalla completa. Un `PreviewView` muestra la vista previa y `ImageCapture` guarda el archivo en `filesDir/fotos`.
+3. Si se rechaza el permiso, CameraX no está disponible o falla al iniciar, se abre la cámara del sistema con `ActivityResultContracts.TakePicture()` y el `FileProvider`. Así la captura nunca queda bloqueada.
+4. En Room solo se guarda la ruta (`fotoUri`); el archivo queda en la carpeta privada de la app.
+
+### Visualización con Coil y zoom
+
+`FotoMuestra` carga el archivo local con **Coil 3** (`AsyncImage`, `model = File(ruta)`): Coil decodifica fuera del hilo principal y reutiliza la caché en memoria y disco. `onError` mantiene el mensaje "No se pudo cargar la foto".
+
+El zoom usa `transformable` (pellizco y arrastre) con escala entre 1x y 5x, aplicada con `graphicsLayer`, que no recompone la imagen en cada frame. `canPan = { escala > 1f }` deja el arrastre de un dedo al scroll de la pantalla cuando la foto está sin ampliar.
+
 ---
 
 Más detalle: [contrato de la API](API_CONTRATO.md) · [API de usuarios](API_USUARIOS.md) · [API externa](API_EXTERNA.md) · [instalación](INSTALACION.md) · [índice](README.md)

@@ -157,12 +157,14 @@ La app integra estos recursos del teléfono en el registro de la muestra:
 
 |Recurso|Dónde se usa|Cómo funciona|Permisos|
 |-|-|-|-|
-|**Cámara**|Conteo → "Tomar foto"|Abre la app de cámara con `ActivityResultContracts.TakePicture()`. La foto se guarda en la carpeta privada de la app (`filesDir/fotos`); un `FileProvider` le da a la cámara permiso temporal para escribir solo ese archivo|No declara permisos: la foto la toma la app de cámara del sistema|
+|**Cámara**|Conteo → "Tomar foto"|Abre una pantalla de captura propia con **CameraX** (`PreviewView` + `ImageCapture`). Si CameraX no puede iniciarse o se rechaza el permiso, cae automáticamente a la app de cámara del sistema (`ActivityResultContracts.TakePicture()`). La foto se guarda en la carpeta privada de la app (`filesDir/fotos`)|`CAMERA` (se pide al usar la cámara; si se rechaza, se usa la cámara del sistema)|
 |**Galería**|Conteo → "Galería"|Abre el selector de fotos del sistema con `ActivityResultContracts.PickVisualMedia()` y copia la imagen elegida a la carpeta privada de la app, porque el acceso que entrega la galería es temporal|No requiere permisos: el selector del sistema solo entrega la imagen elegida|
 |**Fecha y hora**|Nueva muestra → recuadro «Fecha y hora del registro»|Se marcan automáticamente con el reloj del teléfono al abrir el formulario y otra vez al enviar, así la muestra queda con el momento exacto del registro. No se pueden editar, lo que evita errores de digitación|No requiere permisos|
 |**Documentos**|Historial → "Exportar a CSV"|El usuario elige dónde guardar el archivo con `ActivityResultContracts.CreateDocument` (ver [Exportación a CSV](#exportación-a-csv))|No requiere permisos|
 
-La foto es obligatoria: si falta, la app no avanza y muestra "Adjunta o toma una foto de la muestra". Implementación en `ui/components/Fotos.kt`, `data/FotoStorage.kt` y `viewmodel/MuestraViewModel.kt`. Solo se usan fotos de prueba, sin personas ni datos identificables.
+La foto es obligatoria: si falta, la app no avanza y muestra "Adjunta o toma una foto de la muestra". Implementación en `ui/components/Fotos.kt`, `ui/components/CamaraCaptura.kt`, `data/FotoStorage.kt` y `viewmodel/MuestraViewModel.kt`. Solo se usan fotos de prueba, sin personas ni datos identificables.
+
+La vista previa carga la foto con **Coil 3** (`AsyncImage` sobre el archivo local) para no bloquear la interfaz y reutilizar la caché, y permite **zoom de 1x a 5x** con pellizco y arrastre (`transformable` + `graphicsLayer`). El arrastre solo se activa cuando la foto está ampliada, para no robar el desplazamiento de la pantalla.
 
 ## Revisión del supervisor
 
@@ -386,6 +388,8 @@ Pruebas: [`pruebas-persistencia.md`](docs/capturas/pruebas-persistencia.md). La 
 |`feature/fotos-galeria`|Javier Cataldo|Foto de la muestra con cámara y galería, `FileProvider`, foto obligatoria y vista de la foto en el resumen y el detalle|
 |`chore/version-catalog`|Javier Cataldo|Dependencias de lifecycle y navigation movidas a `libs.versions.toml`|
 |`feature/workmanager-sync`|Javier Cataldo|Reintento automático de la sincronización con WorkManager: `SincronizacionWorker`, `ProgramadorSincronizacion`, restricción de red, programación tras cada cambio local y prueba del repositorio|
+|`feature/coil-zoom`|Javier Cataldo|Carga de fotos con Coil 3 (`AsyncImage`) y zoom de 1x a 5x con pellizco y arrastre en la vista previa|
+|`feature/camerax`|Javier Cataldo|Captura con CameraX (`PreviewView` + `ImageCapture`), permiso `CAMERA` y respaldo automático a la cámara del sistema|
 
 ## Cómo ejecutar el proyecto
 
@@ -400,4 +404,4 @@ Conteo automático por imágenes, API REST, autenticación real e integración c
 
 ## Tecnologías
 
-Kotlin · Jetpack Compose · Material Design 3 · Arquitectura MVVM · Navigation Compose · StateFlow y corrutinas · Room (SQLite) con KSP · WorkManager (reintento de sincronización) · Activity Result API (cámara, galería y documentos) · FileProvider · PdfDocument · Pruebas: Kotest, JUnit 5, MockK, kotlinx-coroutines-test, Compose UI Test y JaCoCo.
+Kotlin · Jetpack Compose · Material Design 3 · Arquitectura MVVM · Navigation Compose · StateFlow y corrutinas · Room (SQLite) con KSP · WorkManager (reintento de sincronización) · Coil 3 (fotos locales) · CameraX (captura) · Activity Result API (cámara del sistema, galería y documentos) · FileProvider · PdfDocument · Pruebas: Kotest, JUnit 5, MockK, kotlinx-coroutines-test, Compose UI Test y JaCoCo.
