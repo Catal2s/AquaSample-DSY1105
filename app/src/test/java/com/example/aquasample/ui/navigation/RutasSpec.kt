@@ -19,6 +19,17 @@ class RutasSpec : StringSpec({
         Rutas.inicioDe(Rol.ANALISTA) shouldBe Rutas.DASHBOARD
     }
 
+    "el administrador parte en Historial mientras no exista la pantalla de Administración" {
+        Rol.ADMINISTRADOR.perfil.pantallaInicial shouldBe Rutas.ADMINISTRACION
+        Rutas.inicioDe(Rol.ADMINISTRADOR) shouldBe Rutas.HISTORIAL
+    }
+
+    "la pantalla inicial de cada perfil es una ruta del NavHost" {
+        Rol.entries.filter { it != Rol.ADMINISTRADOR }.forEach { rol ->
+            Rutas.inicioDe(rol) shouldBe rol.perfil.pantallaInicial
+        }
+    }
+
     "sin sesión iniciada se usa Inicio" {
         Rutas.inicioDe(null) shouldBe Rutas.INICIO
     }

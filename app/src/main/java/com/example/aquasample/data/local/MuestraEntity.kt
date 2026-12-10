@@ -10,7 +10,6 @@ import com.example.aquasample.model.EstadoRevision
 import com.example.aquasample.model.EstadoSincronizacion
 import com.example.aquasample.model.Linea
 import com.example.aquasample.model.Muestra
-import com.example.aquasample.model.Rol
 import com.example.aquasample.model.Tren
 import com.example.aquasample.model.Usuario
 
@@ -99,8 +98,8 @@ fun MuestraEntity.aModelo() = Muestra(
     fecha = fecha,
     hora = hora,
     tramoMetros = tramoMetros,
-    operador = DatosFicticios.usuarios.find { it.id == operadorId }
-        ?: Usuario(operadorId, operadorId, usuario = "", clave = "", rol = Rol.OPERADOR),
+    // El nombre del operador está en el microservicio de usuarios: aquí solo se conoce el código.
+    operador = Usuario.soloCodigo(operadorId),
     conteo = Conteo(
         individuos = individuos,
         calibrePromedioMm = calibrePromedioMm,

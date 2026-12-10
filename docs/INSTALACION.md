@@ -1,13 +1,13 @@
 # Instalación en Windows
 
-Guía para clonar el repositorio y ejecutar el backend y la app. Los comandos son para **PowerShell**.
+Guía para clonar el repositorio y ejecutar los dos microservicios y la app. Los comandos son para **PowerShell**.
 
 ## 1. Requisitos
 
 | Programa | Para qué |
 |---|---|
 | Git | Clonar el repositorio |
-| JDK 17 | Ejecutar el backend y Gradle. `JAVA_HOME` debe apuntar a él |
+| JDK 17 | Ejecutar los microservicios y Gradle. `JAVA_HOME` debe apuntar a él |
 | Android Studio compatible con Android Gradle Plugin 9.4.1 | Compilar la app. Necesita el SDK de Android 37 |
 | Emulador o teléfono con Android 7.0 (API 24) o superior | Ejecutar la app |
 
@@ -45,13 +45,48 @@ $env:JAVA_HOME = "C:\ruta\al\jdk-17"
 En la consola H2: JDBC URL `jdbc:h2:file:./data/aquasample`, usuario `sa`, sin clave.
 Si la base está vacía, el backend carga 5 muestras ficticias. La base queda en `backend/data` y las fotos en `backend/uploads`; ninguna se sube a Git.
 
-## 3. Configurar la URL del backend en la app
+### Microservicio de usuarios (puerto 8081)
 
-La URL se lee de `local.properties`, en la raíz del proyecto. Android Studio crea ese archivo al abrir el proyecto y no se sube a Git.
+Es un segundo servicio, independiente del de muestras. Se levanta en **otra terminal**, dentro de la carpeta `backend-usuarios`:
+
+```powershell
+cd backend-usuarios
+.\mvnw.cmd spring-boot:run   # Ctrl+C para detenerlo
+```
+
+Los dos pueden correr al mismo tiempo: muestras en el 8080 y usuarios en el 8081, cada uno con su base.
+
+| Qué | URL |
+|---|---|
+| Swagger UI | http://localhost:8081/swagger-ui.html |
+| OpenAPI (JSON) | http://localhost:8081/v3/api-docs |
+| Consola H2 | http://localhost:8081/h2-console (JDBC URL `jdbc:h2:file:./data/usuarios`, usuario `sa`, sin clave) |
+
+Si la base está vacía, crea los usuarios demo `operador1`, `operador2`, `supervisor1`, `analista1` y `admin1`, todos con clave `1234`. La base queda en `backend-usuarios/data` y no se sube a Git.
+Si ya lo habías levantado antes de que el código de recuperación se guardara cifrado, borra `backend-usuarios/data` una vez (ver [README del microservicio](../backend-usuarios/README.md#actualizar-desde-una-versión-anterior)).
+
+Los tokens se firman con un secreto **de desarrollo** que está en `application.properties`. Para usar otro, antes de levantarlo:
+
+```powershell
+$env:JWT_SECRETO = "un-valor-largo-y-aleatorio-de-al-menos-32-caracteres"
+```
+
+Endpoints y JSON: [API de usuarios](API_USUARIOS.md).
+
+## 3. Configurar las URLs de los backends en la app
+
+La app usa dos servidores: el de muestras (`backend.url`) y el de usuarios (`usuarios.url`), para el login y las cuentas. Las dos URLs se leen de `local.properties`, en la raíz del proyecto. Android Studio crea ese archivo al abrir el proyecto y no se sube a Git.
 
 ### Emulador
 
-No hay que configurar nada: se usa `http://10.0.2.2:8080/`, que es el PC visto desde el emulador.
+No hay que configurar nada. `10.0.2.2` es el PC visto desde el emulador:
+
+| Propiedad | Valor por defecto | Para qué |
+|---|---|---|
+| `backend.url` | `http://10.0.2.2:8080/` | Muestras y fotos |
+| `usuarios.url` | `http://10.0.2.2:8081/` | Login, sesión, registro, perfil y administración |
+
+Para iniciar sesión, el microservicio de usuarios debe estar levantado. Si no responde, el login muestra "No se pudo conectar con el servidor de usuarios". Una sesión ya iniciada sigue funcionando sin conexión hasta que el token vence (8 horas).
 
 ### Teléfono físico
 
@@ -60,12 +95,13 @@ No hay que configurar nada: se usa `http://10.0.2.2:8080/`, que es el PC visto d
 3. Agregar en `local.properties` (con tu IP):
    ```properties
    backend.url=http://192.168.1.50:8080/
+   usuarios.url=http://192.168.1.50:8081/
    ```
-4. Levantar el backend. Si Windows pregunta, permitir Java en el Firewall para **redes privadas**. La red WiFi debe estar marcada como privada.
-5. Comprobar en el navegador del teléfono: `http://192.168.1.50:8080/api/muestras`.
+4. Levantar los dos backends. Si Windows pregunta, permitir Java en el Firewall para **redes privadas**. La red WiFi debe estar marcada como privada.
+5. Comprobar en el navegador del teléfono: `http://192.168.1.50:8080/api/muestras` y `http://192.168.1.50:8081/swagger-ui.html`.
 6. **Recompilar e instalar de nuevo la app.** La IP queda dentro del APK: si cambia, hay que repetir estos pasos.
 
-Al compilar se genera `network_security_config.xml`, que permite HTTP solo hacia esa dirección. Para volver al emulador, borrar la línea `backend.url` y recompilar.
+Al compilar se genera `network_security_config.xml`, que permite HTTP solo hacia los hosts de `backend.url` y `usuarios.url` (si son el mismo PC, aparece una vez). Para volver al emulador, borrar las dos líneas y recompilar.
 
 ## 4. Ejecutar la app
 
@@ -91,7 +127,13 @@ Backend (41 pruebas), desde la carpeta `backend`:
 .\mvnw.cmd test
 ```
 
-App, desde la raíz:
+Microservicio de usuarios (130 pruebas), desde la carpeta `backend-usuarios`. Usan una base en memoria y no necesitan el servicio levantado:
+
+```powershell
+.\mvnw.cmd test
+```
+
+App (256 pruebas unitarias, con las de sesión y cuentas), desde la raíz. Las unitarias usan un servidor falso y no necesitan los backends:
 
 ```powershell
 .\gradlew.bat testDebugUnitTest          # unitarias, no necesita emulador
@@ -115,14 +157,14 @@ App, desde la raíz:
 
 Revisar en este orden:
 
-1. ¿El backend está levantado? Abrir `http://localhost:8080/api/muestras` en el PC.
+1. ¿Los backends están levantados? Abrir `http://localhost:8080/api/muestras` y `http://localhost:8081/swagger-ui.html` en el PC.
 2. ¿Abre `http://IP_DEL_PC:8080/api/muestras` en el navegador del teléfono? Si no, es la red o el Firewall. Algunas WiFi no dejan que los equipos se vean; se puede usar la zona WiFi de un teléfono.
 3. ¿Cambió la IP? Repetir `ipconfig`, actualizar `local.properties`, recompilar e instalar.
 4. ¿Se permitió el permiso de red local? (Android 17)
 
-### El puerto 8080 está ocupado
+### El puerto 8080 (o 8081) está ocupado
 
-Ver qué proceso lo usa (el PID es el último número) y qué programa es:
+Ver qué proceso lo usa (el PID es el último número) y qué programa es. Para el microservicio de usuarios, cambiar `:8080` por `:8081`:
 
 ```powershell
 netstat -ano | findstr :8080
@@ -130,10 +172,10 @@ tasklist /FI "PID eq NUMERO"
 ```
 
 Si es un backend anterior, cerrarlo con Ctrl+C en su terminal, o con `taskkill /PID NUMERO /F`.
-También se puede usar otro puerto. En ese caso `backend.url` debe llevarlo y hay que recompilar la app:
+También se puede usar otro puerto (no el 8081, que usa el microservicio de usuarios). En ese caso `backend.url` debe llevarlo y hay que recompilar la app:
 
 ```powershell
-$env:SERVER_PORT = "8081"
+$env:SERVER_PORT = "8082"   # el 8081 es del microservicio de usuarios
 .\mvnw.cmd spring-boot:run
 ```
 

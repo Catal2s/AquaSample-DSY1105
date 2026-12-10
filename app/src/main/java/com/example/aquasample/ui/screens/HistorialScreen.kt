@@ -54,7 +54,6 @@ import com.example.aquasample.data.ReporteMuestras
 import com.example.aquasample.data.exportarMuestrasCsv
 import com.example.aquasample.model.EstadoRevision
 import com.example.aquasample.model.Muestra
-import com.example.aquasample.model.Rol
 import com.example.aquasample.ui.components.BannerSinInternet
 import com.example.aquasample.ui.components.BotonSincronizar
 import com.example.aquasample.ui.components.CampoTexto
@@ -78,7 +77,8 @@ fun HistorialScreen(
     val estado by historialViewModel.uiState.collectAsState()
     val filtros by historialViewModel.filtros.collectAsState()
     val usuario = loginEstado.usuarioActual ?: return
-    val esOperador = usuario.rol == Rol.OPERADOR
+    // Quien registra muestras (operador) consulta solo las suyas; los demás roles, todas.
+    val esOperador = usuario.rol.perfil.soloSusMuestras
 
     // Modo de comparación entre dos muestras
     var modoComparar by remember { mutableStateOf(false) }

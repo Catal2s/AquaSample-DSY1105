@@ -26,8 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.example.aquasample.R
+import com.example.aquasample.model.Accion
 import com.example.aquasample.model.EstadoSincronizacion
-import com.example.aquasample.model.Rol
 import com.example.aquasample.ui.components.BannerPendienteSincronizacion
 import com.example.aquasample.ui.components.TarjetaMuestra
 import com.example.aquasample.ui.navigation.Rutas
@@ -44,9 +44,10 @@ fun InicioScreen(
     val loginEstado by loginViewModel.uiState.collectAsState()
     val todas by muestraViewModel.muestras.collectAsState()
     val usuario = loginEstado.usuarioActual ?: return
-    val esOperador = usuario.rol == Rol.OPERADOR
+    val perfil = usuario.rol.perfil
+    val esOperador = perfil.soloSusMuestras
 
-    // El operador ve solo sus envíos; el supervisor ve todas las muestras recibidas.
+    // Quien registra ve solo sus envíos; el supervisor ve todas las muestras recibidas.
     val muestras = todas
         .filter { !esOperador || it.operador.id == usuario.id }
         .sortedByDescending { it.id }
@@ -76,7 +77,7 @@ fun InicioScreen(
             )
         }
 
-        if (esOperador) {
+        if (perfil.puede(Accion.REGISTRAR_MUESTRA)) {
             item {
                 Button(
                     onClick = { navController.abrirNuevaMuestra(muestraViewModel) },

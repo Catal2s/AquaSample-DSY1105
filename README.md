@@ -142,18 +142,29 @@ Las muestras se guardan en una base de datos SQLite con Room (`aquasample.db`, t
 
 Flujo de un dato: el ViewModel llama al repositorio, el repositorio convierte la muestra a entidad y el DAO la inserta. Como el listado es un `Flow`, la interfaz se actualiza sola cuando cambia la tabla. De la foto, en la base de datos se guarda solo su ruta (`fotoUri`); el archivo queda en la carpeta privada de la app.
 
+### Reintento automático con WorkManager
+
+Al abrir la app y después de cada cambio local (guardar, revisar o eliminar una muestra), `data/sync/ProgramadorSincronizacion.kt` encola un trabajo único llamado `sincronizacion-pendientes` con la restricción `NetworkType.CONNECTED`. Si el teléfono está sin internet, WorkManager espera; cuando vuelve la conexión, `data/sync/SincronizacionWorker.kt` llama a `MuestraRepository.sincronizarPendientes()`.
+
+* `ExistingWorkPolicy.APPEND_OR_REPLACE` evita duplicar la cola y no pierde un guardado nuevo mientras el Worker anterior sigue corriendo.
+* Si queda algo pendiente, el Worker devuelve `Result.retry()` con backoff exponencial desde 30 segundos; si ya no queda nada, devuelve `Result.success()`.
+* El botón **Sincronizar** del Historial se mantiene como respaldo manual, y cada cambio local sigue intentando subir en el momento.
+* Las muestras no se duplican al reintentar porque el `PUT` usa el id local de la muestra.
+
 ## Recursos del dispositivo
 
 La app integra estos recursos del teléfono en el registro de la muestra:
 
 |Recurso|Dónde se usa|Cómo funciona|Permisos|
 |-|-|-|-|
-|**Cámara**|Conteo → "Tomar foto"|Abre la app de cámara con `ActivityResultContracts.TakePicture()`. La foto se guarda en la carpeta privada de la app (`filesDir/fotos`); un `FileProvider` le da a la cámara permiso temporal para escribir solo ese archivo|No declara permisos: la foto la toma la app de cámara del sistema|
+|**Cámara**|Conteo → "Tomar foto"|Abre una pantalla de captura propia con **CameraX** (`PreviewView` + `ImageCapture`). Si CameraX no puede iniciarse o se rechaza el permiso, cae automáticamente a la app de cámara del sistema (`ActivityResultContracts.TakePicture()`). La foto se guarda en la carpeta privada de la app (`filesDir/fotos`)|`CAMERA` (se pide al usar la cámara; si se rechaza, se usa la cámara del sistema)|
 |**Galería**|Conteo → "Galería"|Abre el selector de fotos del sistema con `ActivityResultContracts.PickVisualMedia()` y copia la imagen elegida a la carpeta privada de la app, porque el acceso que entrega la galería es temporal|No requiere permisos: el selector del sistema solo entrega la imagen elegida|
 |**Fecha y hora**|Nueva muestra → recuadro «Fecha y hora del registro»|Se marcan automáticamente con el reloj del teléfono al abrir el formulario y otra vez al enviar, así la muestra queda con el momento exacto del registro. No se pueden editar, lo que evita errores de digitación|No requiere permisos|
 |**Documentos**|Historial → "Exportar a CSV"|El usuario elige dónde guardar el archivo con `ActivityResultContracts.CreateDocument` (ver [Exportación a CSV](#exportación-a-csv))|No requiere permisos|
 
-La foto es obligatoria: si falta, la app no avanza y muestra "Adjunta o toma una foto de la muestra". Implementación en `ui/components/Fotos.kt`, `data/FotoStorage.kt`, `ui/components/DialogosFechaHora.kt` y `viewmodel/MuestraViewModel.kt`. Solo se usan fotos de prueba, sin personas ni datos identificables.
+La foto es obligatoria: si falta, la app no avanza y muestra "Adjunta o toma una foto de la muestra". Implementación en `ui/components/Fotos.kt`, `ui/components/CamaraCaptura.kt`, `data/FotoStorage.kt` y `viewmodel/MuestraViewModel.kt`. Solo se usan fotos de prueba, sin personas ni datos identificables.
+
+La vista previa carga la foto con **Coil 3** (`AsyncImage` sobre el archivo local) para no bloquear la interfaz y reutilizar la caché, y permite **zoom de 1x a 5x** con pellizco y arrastre (`transformable` + `graphicsLayer`). El arrastre solo se activa cuando la foto está ampliada, para no robar el desplazamiento de la pantalla.
 
 ## Revisión del supervisor
 
@@ -188,7 +199,7 @@ En el Historial, el botón **Exportar validadas a PDF (N)** genera un reporte co
 
 Las pruebas siguen la Guía 15 del curso: **Kotest** (`StringSpec`) sobre JUnit 5 para la lógica, **MockK** para simular dependencias, **kotlinx-coroutines-test** (`runTest`) para el código con corrutinas y **Compose UI Test** para las pantallas.
 
-### Pruebas unitarias (`app/src/test`): 148 pruebas
+### Pruebas unitarias (`app/src/test`): 293 pruebas
 
 La tabla resume las del formulario, el historial, el login y la exportación. Las de sincronización, API externa y Room están en `data/sync`, `MuestraRepositorySyncTest` y `CondicionesMarinas*Test`.
 
@@ -199,6 +210,7 @@ La tabla resume las del formulario, el historial, el login y la exportación. La
 | `viewmodel/LoginViewModelSpec` | 6 | Campos vacíos, clave incorrecta, detección del rol (incluido el Analista) y cierre de sesión |
 | `ui/navigation/RutasSpec` | 5 | Pantalla inicial de cada rol: Operador en Inicio, Supervisor en la Bandeja y Analista en el Dashboard |
 | `data/MuestraRepositorySpec` | 7 | Conversión entre Room y el modelo, siguiente id, guardar y cambiar estado (DAO simulado con MockK), muestras pendientes |
+| `data/MuestraRepositoryProgramadorTest` | 3 | Que guardar, cambiar estado y eliminar programen el reintento con WorkManager (sin Android ni teléfono) |
 | `data/ExportadorCsvSpec` | 5 | Formato CSV, celdas con `;`, comillas o fórmulas, y errores al escribir el archivo |
 | `data/ReporteMuestrasSpec` | 6 | Contenido del reporte PDF: solo validadas, columnas, resumen y formato de decimales |
 | `ExampleUnitTest` | 1 | Prueba de ejemplo de la plantilla |
@@ -228,11 +240,11 @@ En Android Studio también se pueden correr con clic derecho sobre la carpeta `t
 
 ### Cobertura (JaCoCo)
 
-**93,6 % de las líneas** de la lógica evaluable (886 de 947), sobre el 90 % exigido.
+**93,2 % de las líneas** de la lógica evaluable (1517 de 1628), sobre el 90 % exigido.
 
-* Se mide `viewmodel/` y `data/` (ViewModels, Repository, exportación y mapeo de Room).
+* Se mide `viewmodel/` y `data/` (ViewModels, Repository, exportación, mapeo de Room y sincronización).
 * Se excluyen las clases que solo funcionan dentro de Android y que no pueden correr en una prueba unitaria: el código generado por Room, `AppDatabase`, `FotoStorage` (archivos y Bitmap) y `GeneradorPdf` (se prueba en el dispositivo con `GeneradorPdfTest`).
-* Las líneas sin cubrir son `MuestraRepository.inicializar()` y la carga inicial de datos, que abren la base de datos real con un `Context` de Android.
+* Las líneas sin cubrir son las que necesitan Android o red real: la inicialización de Room y DataStore, `ProgramadorSincronizacion` y `SincronizacionWorker` (WorkManager), `LectorFotosAndroid`, `ClienteBackend`, `ClienteOpenMeteo` y los clientes HTTP de usuarios. Se dejan dentro del cálculo, sin excluirlas; aun así la cobertura supera el 90 %.
 * Se usa JaCoCo y no Kover porque Kover 0.9 no detecta las clases compiladas con el Kotlin integrado de AGP 9 (el reporte salía vacío).
 
 ### Por qué estas pruebas dan confianza
@@ -387,6 +399,9 @@ Pruebas: [`pruebas-backend.md`](docs/capturas/pruebas-backend.md). Probado en un
 |`feature/fecha-hora`|Vicente Barrera|Selector de fecha y hora con validación de fecha y hora futuras; pruebas y capturas de fecha y hora, persistencia y escenarios; actualización del README|
 |`feature/fotos-galeria`|Javier Cataldo|Foto de la muestra con cámara y galería, `FileProvider`, foto obligatoria y vista de la foto en el resumen y el detalle|
 |`chore/version-catalog`|Javier Cataldo|Dependencias de lifecycle y navigation movidas a `libs.versions.toml`|
+|`feature/workmanager-sync`|Javier Cataldo|Reintento automático de la sincronización con WorkManager: `SincronizacionWorker`, `ProgramadorSincronizacion`, restricción de red, programación tras cada cambio local y prueba del repositorio|
+|`feature/coil-zoom`|Javier Cataldo|Carga de fotos con Coil 3 (`AsyncImage`) y zoom de 1x a 5x con pellizco y arrastre en la vista previa|
+|`feature/camerax`|Javier Cataldo|Captura con CameraX (`PreviewView` + `ImageCapture`), permiso `CAMERA` y respaldo automático a la cámara del sistema|
 |`feature/evidencia-backend`|Vicente Barrera|Pruebas y capturas de la sincronización con el backend, con y sin conexión|
 
 ## Cómo ejecutar el proyecto
@@ -402,4 +417,4 @@ Conteo automático por imágenes, API REST, autenticación real e integración c
 
 ## Tecnologías
 
-Kotlin · Jetpack Compose · Material Design 3 · Arquitectura MVVM · Navigation Compose · StateFlow y corrutinas · Room (SQLite) con KSP · Activity Result API (cámara, galería y documentos) · FileProvider · PdfDocument · Pruebas: Kotest, JUnit 5, MockK, kotlinx-coroutines-test, Compose UI Test y JaCoCo.
+Kotlin · Jetpack Compose · Material Design 3 · Arquitectura MVVM · Navigation Compose · StateFlow y corrutinas · Room (SQLite) con KSP · WorkManager (reintento de sincronización) · Coil 3 (fotos locales) · CameraX (captura) · Activity Result API (cámara del sistema, galería y documentos) · FileProvider · PdfDocument · Pruebas: Kotest, JUnit 5, MockK, kotlinx-coroutines-test, Compose UI Test y JaCoCo.
