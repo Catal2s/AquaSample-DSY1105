@@ -199,7 +199,7 @@ En el Historial, el botón **Exportar validadas a PDF (N)** genera un reporte co
 
 Las pruebas siguen la Guía 15 del curso: **Kotest** (`StringSpec`) sobre JUnit 5 para la lógica, **MockK** para simular dependencias, **kotlinx-coroutines-test** (`runTest`) para el código con corrutinas y **Compose UI Test** para las pantallas.
 
-### Pruebas unitarias (`app/src/test`): 151 pruebas
+### Pruebas unitarias (`app/src/test`): 293 pruebas
 
 La tabla resume las del formulario, el historial, el login y la exportación. Las de sincronización, API externa y Room están en `data/sync`, `MuestraRepositorySyncTest` y `CondicionesMarinas*Test`.
 
@@ -240,11 +240,11 @@ En Android Studio también se pueden correr con clic derecho sobre la carpeta `t
 
 ### Cobertura (JaCoCo)
 
-**91,3 % de las líneas** de la lógica evaluable (890 de 975), sobre el 90 % exigido.
+**93,2 % de las líneas** de la lógica evaluable (1517 de 1628), sobre el 90 % exigido.
 
 * Se mide `viewmodel/` y `data/` (ViewModels, Repository, exportación, mapeo de Room y sincronización).
 * Se excluyen las clases que solo funcionan dentro de Android y que no pueden correr en una prueba unitaria: el código generado por Room, `AppDatabase`, `FotoStorage` (archivos y Bitmap) y `GeneradorPdf` (se prueba en el dispositivo con `GeneradorPdfTest`).
-* Las líneas sin cubrir son las que necesitan Android o red real: `MuestraRepository.inicializar()` y la carga inicial de datos, `ProgramadorSincronizacion` y `SincronizacionWorker` (WorkManager), `LectorFotosAndroid`, `ClienteBackend` y `ClienteOpenMeteo`. Se dejan dentro del cálculo, sin excluirlas; aun así la cobertura supera el 90 %.
+* Las líneas sin cubrir son las que necesitan Android o red real: la inicialización de Room y DataStore, `ProgramadorSincronizacion` y `SincronizacionWorker` (WorkManager), `LectorFotosAndroid`, `ClienteBackend`, `ClienteOpenMeteo` y los clientes HTTP de usuarios. Se dejan dentro del cálculo, sin excluirlas; aun así la cobertura supera el 90 %.
 * Se usa JaCoCo y no Kover porque Kover 0.9 no detecta las clases compiladas con el Kotlin integrado de AGP 9 (el reporte salía vacío).
 
 ### Por qué estas pruebas dan confianza
