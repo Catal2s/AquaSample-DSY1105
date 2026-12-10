@@ -549,6 +549,7 @@ Reglas comunes:
 - Los mensajes del servidor llegan sin tildes (por ejemplo "El codigo no es correcto"). La validación local sí tiene tildes.
 - Si el servidor responde 401, la sesión se cierra sola y `AppNavegacion` vuelve al login. La pantalla no tiene que hacer nada.
 - Las rutas ya están en `Rutas`: `REGISTRO`, `RECUPERAR_CLAVE`, `RESTABLECER_CLAVE`, `PERFIL` y `ADMINISTRACION`. Falta agregarlas al `NavHost` con su pantalla.
+- La barra superior es `ui/components/BarraSesion.kt` y ya tiene el título de estas pantallas y la flecha de volver en Perfil, Registro y Recuperar. El ícono de perfil aparece solo cuando `Rutas.PERFIL` está en el `NavHost`: al agregar `composable(Rutas.PERFIL)`, aparece sin tocar nada más.
 - Para pasar del login a otra pantalla se pueden agregar enlaces en `LoginScreen` cuando las pantallas existan. Hoy no tiene enlaces.
 
 `CampoCuenta`: `NOMBRE_USUARIO`, `NOMBRE_COMPLETO`, `CORREO`, `CLAVE` (la clave nueva), `CONFIRMACION`, `CODIGO` y `CLAVE_ACTUAL`.

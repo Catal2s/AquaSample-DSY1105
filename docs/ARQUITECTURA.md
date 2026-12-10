@@ -490,6 +490,8 @@ Es la misma jerarquía del backend. Cada subclase define sus permisos propios y 
 Las pantallas preguntan `perfil.puede(Accion.X)` en vez de comparar el rol. Ejemplos: el botón eliminar aparece con `ELIMINAR_MUESTRA` y el panel de revisión con `REVISAR_MUESTRA`.
 `Rutas.inicioDe(rol)` usa `perfil.pantallaInicial`. Mientras no exista la pantalla de administración, el administrador parte en Historial.
 
+La barra superior (`BarraSesion`) muestra en Inicio, Bandeja, Historial y Dashboard (y en la pantalla de inicio del rol) el nombre y el rol del usuario, por ejemplo "Analista Demo · Analista de datos", junto al botón de cerrar sesión. El ícono de perfil aparece solo si la ruta `PERFIL` está registrada en el `NavHost`.
+
 ### Del login a una solicitud protegida
 
 ```mermaid
