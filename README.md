@@ -118,6 +118,9 @@ Componentes Material 3 utilizados: `Scaffold`, `TopAppBar`, `NavigationBar`, `Ca
 |`operador2`|`1234`|Operador de muestreo|
 |`supervisor1`|`1234`|Supervisor técnico|
 |`analista1`|`1234`|Analista de datos|
+|`admin1`|`1234`|Administrador|
+
+Los usuarios y sus roles los entrega el microservicio de usuarios (`backend-usuarios/`), y la sesión queda guardada en el teléfono mientras el token no venza. La lista de usuarios de prueba solo aparece en el login de la versión debug.
 
 **Qué puede hacer cada rol:**
 
@@ -126,6 +129,7 @@ Componentes Material 3 utilizados: `Scaffold`, `TopAppBar`, `NavigationBar`, `Ca
 |Operador|Inicio|Registrar muestras, ver sus propios envíos y marcar como corregida una muestra observada|
 |Supervisor|Bandeja de revisión|Ver todas las muestras, aprobarlas, solicitar corrección y eliminarlas|
 |Analista|Dashboard|Solo consulta: dashboard, historial con filtros y comparador, y exportar a CSV o PDF. No crea ni modifica muestras|
+|Administrador|Historial (Administración cuando se integre)|Gestionar cuentas de usuario, consultar el historial y exportar|
 
 La primera vez que se abre la app se cargan 5 muestras ficticias de ejemplo con distintos estados de revisión, para que Inicio e Historial muestren datos desde el primer ingreso.
 
@@ -322,6 +326,14 @@ Ver diseños en `docs/diseno/interfaces/`:
 ## Capturas y pruebas de la aplicación
 
 Las capturas están en [`docs/capturas/`](docs/capturas/). Cada grupo tiene su documento de pruebas con los resultados esperados y obtenidos.
+
+### Sesión y roles
+
+Pruebas: [`pruebas-sesion.md`](docs/capturas/pruebas-sesion.md). Cada usuario inicia sesión contra el microservicio de usuarios. La barra superior muestra su nombre y su rol, junto al botón para cerrar sesión, y cada rol entra a su propia pantalla inicial con su propia barra de navegación.
+
+|Operador|Supervisor|Analista|Administrador|
+|-|-|-|-|
+|![Inicio del operador](docs/capturas/sesion-operador.png)|![Bandeja del supervisor](docs/capturas/sesion-supervisor.png)|![Dashboard del analista](docs/capturas/sesion-analista.png)|![Historial del administrador](docs/capturas/sesion-admin.png)|
 
 ### Fecha y hora (recurso del dispositivo)
 
