@@ -1,10 +1,8 @@
 package com.example.aquasample.ui.components
 
-import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,19 +20,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.example.aquasample.data.FotoStorage
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,11 +41,7 @@ import kotlinx.coroutines.withContext
 /** Muestra la foto guardada en [ruta], o un recuadro con "Sin foto" si no hay. */
 @Composable
 fun FotoMuestra(ruta: String?, modifier: Modifier = Modifier) {
-    val bitmap by produceState<Bitmap?>(null, ruta) {
-        value = if (ruta == null) null else withContext(Dispatchers.IO) {
-            FotoStorage.cargarBitmap(ruta, 1024)
-        }
-    }
+    var fallo by remember(ruta) { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -56,13 +51,13 @@ fun FotoMuestra(ruta: String?, modifier: Modifier = Modifier) {
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
-        val imagen = bitmap
-        if (imagen != null) {
-            Image(
-                bitmap = imagen.asImageBitmap(),
+        if (ruta != null && !fallo) {
+            AsyncImage(
+                model = File(ruta),
                 contentDescription = "Foto de la muestra",
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                onError = { fallo = true }
             )
         } else {
             Text(
