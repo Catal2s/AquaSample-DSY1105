@@ -6,6 +6,7 @@ import com.aquasample.usuarios.dto.CambioClaveRequest;
 import com.aquasample.usuarios.dto.CambioRolRequest;
 import com.aquasample.usuarios.dto.ErrorResponse;
 import com.aquasample.usuarios.dto.MensajeResponse;
+import com.aquasample.usuarios.dto.NombreUsuarioResponse;
 import com.aquasample.usuarios.dto.PerfilRequest;
 import com.aquasample.usuarios.dto.UsuarioResponse;
 import com.aquasample.usuarios.model.Rol;
@@ -54,6 +55,17 @@ public class UsuarioController {
 
     public UsuarioController(UsuarioService servicio) {
         this.servicio = servicio;
+    }
+
+    // ---------- Nombres (todos los roles) ----------
+
+    @GetMapping("/nombres")
+    @Operation(summary = "Nombres de los usuarios",
+            description = "Codigo y nombre completo de todos los usuarios (tambien los bloqueados), para mostrar "
+                    + "quien registro cada muestra. Pide el permiso CONSULTAR_HISTORIAL. No incluye correo, rol ni estado")
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    public List<NombreUsuarioResponse> nombres(@Parameter(hidden = true) @RequestAttribute(InterceptorJwt.ATRIBUTO_SESION) SesionUsuario sesion) {
+        return servicio.nombres(sesion).stream().map(NombreUsuarioResponse::desde).toList();
     }
 
     // ---------- Perfil propio (todos los roles) ----------

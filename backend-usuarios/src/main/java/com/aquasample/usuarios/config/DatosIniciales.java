@@ -3,6 +3,7 @@ package com.aquasample.usuarios.config;
 import com.aquasample.usuarios.model.Rol;
 import com.aquasample.usuarios.model.Usuario;
 import com.aquasample.usuarios.repository.UsuarioRepository;
+import com.aquasample.usuarios.util.Fechas;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -46,7 +47,7 @@ public class DatosIniciales implements CommandLineRunner {
     }
 
     private Usuario usuario(String codigo, String nombreUsuario, String nombre, Rol rol) {
-        LocalDateTime ahora = LocalDateTime.now(reloj);
+        LocalDateTime ahora = Fechas.ahora(reloj);
         Usuario u = new Usuario();
         u.setCodigo(codigo);
         u.setNombreUsuario(nombreUsuario);

@@ -26,6 +26,7 @@ import java.util.List;
 import static com.aquasample.usuarios.controller.AuthControllerTest.esError;
 import static com.aquasample.usuarios.controller.AuthControllerTest.usuario;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -67,10 +68,35 @@ class UsuarioControllerTest {
         return mvc.perform(req.header("Authorization", "Bearer token-admin"));
     }
 
+    // ---------- Nombres ----------
+
+    @Test
+    void nombres_da200SoloConCodigoYNombreCompleto() throws Exception {
+        when(servicio.nombres(ADMIN)).thenReturn(List.of(usuario(Rol.OPERADOR)));
+        conToken(get("/api/usuarios/nombres"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].codigo").value("U6"))
+                .andExpect(jsonPath("$[0].nombreCompleto").value("Operador Demo 03"))
+                // No expone nada mas de la cuenta
+                .andExpect(jsonPath("$[0].*", hasSize(2)))
+                .andExpect(jsonPath("$[0].correo").doesNotExist())
+                .andExpect(jsonPath("$[0].rol").doesNotExist())
+                .andExpect(jsonPath("$[0].activo").doesNotExist())
+                .andExpect(jsonPath("$[0].id").doesNotExist())
+                .andExpect(jsonPath("$[0].claveHash").doesNotExist());
+    }
+
+    @Test
+    void nombres_noChocaConLasRutasDeId() throws Exception {
+        // DELETE /nombres cae en DELETE /{id} con un id no numerico: 400, sin llamar al servicio.
+        esError(conToken(delete("/api/usuarios/nombres")), 400);
+        verify(servicio, never()).eliminar(any(), anyLong());
+    }
+
     // ---------- 401 ----------
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/usuarios/me", "/api/usuarios", "/api/usuarios?rol=OPERADOR"})
+    @ValueSource(strings = {"/api/usuarios/me", "/api/usuarios", "/api/usuarios?rol=OPERADOR", "/api/usuarios/nombres"})
     void sinToken_da401(String ruta) throws Exception {
         ResultActions r = mvc.perform(get(ruta));
         esError(r, 401);

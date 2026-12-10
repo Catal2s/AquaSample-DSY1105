@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">AquaSample</string>
+    <!-- Vacío a propósito: el texto con los usuarios de prueba está en src/debug (no llega a la release). -->
+    <string name="aviso_usuarios_prueba" translatable="false"></string>
 </resources>

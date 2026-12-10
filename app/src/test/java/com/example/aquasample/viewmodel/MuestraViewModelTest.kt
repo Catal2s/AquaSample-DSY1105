@@ -7,12 +7,17 @@ import com.example.aquasample.data.local.MuestraEntity
 import com.example.aquasample.model.EstadoRevision
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import java.util.Date
@@ -31,6 +36,7 @@ private class FakeMuestraDao : MuestraDao {
     }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class MuestraViewModelTest {
 
     private lateinit var viewModel: MuestraViewModel
@@ -38,9 +44,16 @@ class MuestraViewModelTest {
 
     @Before
     fun setUp() {
+        // muestras se combina con los nombres en viewModelScope, que usa Dispatchers.Main.
+        Dispatchers.setMain(UnconfinedTestDispatcher())
         // Unconfined: los cambios se guardan de inmediato, sin esperar otro hilo.
         val repo = MuestraRepository(dao, alcance = CoroutineScope(Dispatchers.Unconfined))
         viewModel = MuestraViewModel(repositorio = repo, reloj = { Date(1730000000000L) })
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
     }
 
     @Test

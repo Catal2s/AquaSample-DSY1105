@@ -16,6 +16,7 @@ import com.aquasample.usuarios.model.Usuario;
 import com.aquasample.usuarios.repository.CodigoRecuperacionRepository;
 import com.aquasample.usuarios.repository.UsuarioRepository;
 import com.aquasample.usuarios.security.JwtService;
+import com.aquasample.usuarios.util.Fechas;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -68,7 +69,7 @@ public class AuthService {
         if (usuarios.existsByCorreoIgnoreCase(correo)) {
             throw new ConflictoException("El correo ya esta registrado");
         }
-        LocalDateTime ahora = LocalDateTime.now(reloj);
+        LocalDateTime ahora = Fechas.ahora(reloj);
         Usuario u = new Usuario();
         u.setNombreUsuario(nombreUsuario);
         u.setNombreCompleto(datos.nombreCompleto().trim());
@@ -120,7 +121,7 @@ public class AuthService {
         // Un codigo nuevo invalida los anteriores: solo vale el ultimo.
         codigos.findByUsuarioIdAndUsadoFalse(usuarioId).forEach(anterior -> anterior.setUsado(true));
 
-        LocalDateTime ahora = LocalDateTime.now(reloj);
+        LocalDateTime ahora = Fechas.ahora(reloj);
         CodigoRecuperacion nuevo = new CodigoRecuperacion();
         nuevo.setUsuarioId(usuarioId);
         String codigo = String.format("%06d", ALEATORIO.nextInt(1_000_000));
@@ -141,7 +142,7 @@ public class AuthService {
                 .orElseThrow(() -> new CodigoInvalidoException("El codigo no es valido"));
         CodigoRecuperacion codigo = codigos.findFirstByUsuarioIdOrderByIdDesc(u.getId())
                 .orElseThrow(() -> new CodigoInvalidoException("El codigo no es valido"));
-        LocalDateTime ahora = LocalDateTime.now(reloj);
+        LocalDateTime ahora = Fechas.ahora(reloj);
         if (codigo.isUsado()) {
             throw new CodigoInvalidoException("El codigo ya fue usado o fue reemplazado. Solicita uno nuevo");
         }

@@ -15,7 +15,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.Date;
 
 /**
@@ -59,7 +58,7 @@ public class JwtService {
                 .expiration(Date.from(vence))
                 .signWith(clave)
                 .compact();
-        return new TokenGenerado(token, LocalDateTime.ofInstant(vence, reloj.getZone()));
+        return new TokenGenerado(token, vence);
     }
 
     /** Devuelve la sesion o lanza 401 si el token esta mal firmado, vencido o incompleto. */
@@ -82,6 +81,7 @@ public class JwtService {
         }
     }
 
-    public record TokenGenerado(String token, LocalDateTime expiraEn) {
+    /** expiraEn es un instante (UTC): el mismo valor que el exp del token. */
+    public record TokenGenerado(String token, Instant expiraEn) {
     }
 }

@@ -4,10 +4,11 @@ import com.aquasample.usuarios.model.Accion;
 import com.aquasample.usuarios.model.PerfilRol;
 import com.aquasample.usuarios.model.Rol;
 import com.aquasample.usuarios.model.Usuario;
+import com.aquasample.usuarios.util.Fechas;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 /** Datos publicos de un usuario. Nunca incluye la clave ni su hash. */
@@ -23,13 +24,15 @@ public record UsuarioResponse(
         @Schema(example = "true") boolean activo,
         List<Accion> permisos,
         @Schema(example = "administracion") String pantallaInicial,
-        @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime creadoEn,
-        @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime actualizadoEn
+        @Schema(type = "string", example = "2026-12-09T22:58:55Z", description = "En UTC")
+        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = Fechas.FORMATO_JSON, timezone = "UTC") Instant creadoEn,
+        @Schema(type = "string", example = "2026-12-09T22:58:55Z", description = "En UTC")
+        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = Fechas.FORMATO_JSON, timezone = "UTC") Instant actualizadoEn
 ) {
     public static UsuarioResponse desde(Usuario u) {
         PerfilRol perfil = u.getPerfil();
         return new UsuarioResponse(u.getId(), u.getCodigo(), u.getNombreUsuario(), u.getNombreCompleto(),
                 u.getCorreo(), u.getRol(), perfil.nombre(), u.isActivo(), List.copyOf(perfil.permisos()),
-                perfil.pantallaInicial(), u.getCreadoEn(), u.getActualizadoEn());
+                perfil.pantallaInicial(), Fechas.instante(u.getCreadoEn()), Fechas.instante(u.getActualizadoEn()));
     }
 }
