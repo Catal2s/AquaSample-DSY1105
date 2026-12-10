@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -26,6 +27,7 @@ import com.example.aquasample.R
 import com.example.aquasample.model.Accion
 import com.example.aquasample.model.PerfilRol
 import com.example.aquasample.ui.components.BarraSesion
+import com.example.aquasample.ui.screens.AdministracionScreen
 import com.example.aquasample.ui.screens.BandejaSupervisorScreen
 import com.example.aquasample.ui.screens.ConteoScreen
 import com.example.aquasample.ui.screens.DashboardScreen
@@ -34,10 +36,15 @@ import com.example.aquasample.ui.screens.HistorialScreen
 import com.example.aquasample.ui.screens.InicioScreen
 import com.example.aquasample.ui.screens.LoginScreen
 import com.example.aquasample.ui.screens.NuevaMuestraScreen
+import com.example.aquasample.ui.screens.PerfilScreen
+import com.example.aquasample.ui.screens.RecuperarClaveScreen
+import com.example.aquasample.ui.screens.RegistroScreen
+import com.example.aquasample.ui.screens.RestablecerClaveScreen
 import com.example.aquasample.ui.screens.ResumenScreen
 import com.example.aquasample.viewmodel.HistorialViewModel
 import com.example.aquasample.viewmodel.LoginViewModel
 import com.example.aquasample.viewmodel.MuestraViewModel
+import com.example.aquasample.viewmodel.RecuperarClaveViewModel
 
 /**
  * Pantalla principal: Scaffold con TopAppBar, NavigationBar y el NavHost.
@@ -76,6 +83,15 @@ fun AquaSampleApp() {
         }
     }
 
+    val cerrarSesion = {
+        loginViewModel.cerrarSesion()
+        muestraViewModel.nuevaMuestra()
+        historialViewModel.limpiarFiltros()
+        navController.navigate(Rutas.LOGIN) {
+            popUpTo(navController.graph.id) { inclusive = true }
+        }
+    }
+
     Scaffold(
         topBar = {
             BarraSesion(
@@ -86,14 +102,7 @@ fun AquaSampleApp() {
                 onPerfil = if (hayPerfil) {
                     { navController.navigate(Rutas.PERFIL) { launchSingleTop = true } }
                 } else null,
-                onCerrarSesion = {
-                    loginViewModel.cerrarSesion()
-                    muestraViewModel.nuevaMuestra()
-                    historialViewModel.limpiarFiltros()
-                    navController.navigate(Rutas.LOGIN) {
-                        popUpTo(navController.graph.id) { inclusive = true }
-                    }
-                }
+                onCerrarSesion = cerrarSesion
             )
         },
         bottomBar = {
@@ -131,6 +140,20 @@ fun AquaSampleApp() {
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(Rutas.LOGIN) { LoginScreen(loginViewModel, navController) }
+            composable(Rutas.REGISTRO) { RegistroScreen(loginViewModel, navController) }
+            composable(Rutas.RECUPERAR_CLAVE) { entrada ->
+                val recuperarViewModel: RecuperarClaveViewModel = viewModel(entrada)
+                RecuperarClaveScreen(recuperarViewModel, navController)
+            }
+            composable(Rutas.RESTABLECER_CLAVE) { entrada ->
+                val entradaPadre = remember(entrada) {
+                    navController.getBackStackEntry(Rutas.RECUPERAR_CLAVE)
+                }
+                val recuperarViewModel: RecuperarClaveViewModel = viewModel(entradaPadre)
+                RestablecerClaveScreen(recuperarViewModel, navController)
+            }
+            composable(Rutas.PERFIL) { PerfilScreen(onCerrarSesion = cerrarSesion) }
+            composable(Rutas.ADMINISTRACION) { AdministracionScreen() }
             composable(Rutas.INICIO) { InicioScreen(loginViewModel, muestraViewModel, navController) }
             composable(Rutas.NUEVA_MUESTRA) { NuevaMuestraScreen(muestraViewModel, navController) }
             composable(Rutas.CONTEO) { ConteoScreen(muestraViewModel, navController) }
@@ -172,13 +195,20 @@ private fun BarraNavegacion(
 ) {
     val registra = perfil.puede(Accion.REGISTRAR_MUESTRA)
     NavigationBar {
-        // Quien registra tiene Inicio; quien revisa, su Bandeja. El analista y el
-        // administrador no tienen ninguna de las dos.
+        // Quien registra tiene Inicio; quien revisa, su Bandeja; quien gestiona usuarios,
+        // Administración. El analista parte directo en Dashboard.
         if (registra || perfil.puede(Accion.REVISAR_MUESTRA)) {
             ItemBarra(
                 texto = if (registra) "Inicio" else "Bandeja",
                 icono = if (registra) R.drawable.ic_inicio else R.drawable.ic_bandeja,
                 seleccionado = rutaActual == Rutas.INICIO || rutaActual == Rutas.BANDEJA,
+                onClick = onInicio
+            )
+        } else if (perfil.puede(Accion.GESTIONAR_USUARIOS)) {
+            ItemBarra(
+                texto = "Usuarios",
+                icono = R.drawable.ic_perfil,
+                seleccionado = rutaActual == Rutas.ADMINISTRACION,
                 onClick = onInicio
             )
         }
