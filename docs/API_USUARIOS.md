@@ -20,6 +20,7 @@ Microservicio de usuarios (Spring Boot, carpeta `backend-usuarios/`). Maneja reg
 - [Objeto Usuario](#objeto-usuario)
 - Endpoints: [registro](#post-apiauthregistro) · [login](#post-apiauthlogin) · [recuperar](#post-apiauthrecuperar) · [restablecer](#post-apiauthrestablecer) · [roles](#get-apiroles) · [mi perfil](#get-apiusuariosme) · [editar perfil](#put-apiusuariosme) · [cambiar clave](#post-apiusuariosmeclave) · [nombres](#get-apiusuariosnombres) · [listar](#get-apiusuarios) · [cambiar rol](#patch-apiusuariosidrol) · [bloquear](#patch-apiusuariosidactivo) · [eliminar](#delete-apiusuariosid)
 - [Qué pantalla usa cada endpoint](#qué-pantalla-usa-cada-endpoint)
+- [Para las pantallas (Daniel)](#para-las-pantallas-daniel)
 
 ## Token y sesión
 
@@ -53,7 +54,7 @@ El rol del token **no se usa para decidir permisos en el servidor**: en cada sol
 | `EDITAR_PERFIL` | Sí | Sí | Sí | Sí |
 | **Pantalla inicial** | `inicio` | `bandeja` | `dashboard` | `administracion` |
 
-Los permisos y la pantalla inicial vienen en el login y en `/me`, así la app no necesita tener esta tabla escrita: puede mostrar u ocultar botones con `permisos.contains("GESTIONAR_USUARIOS")`. La ruta `administracion` todavía no existe en la app; es la pantalla nueva de administración.
+Los permisos y la pantalla inicial vienen en el login y en `/me`. La app tiene la misma tabla en Kotlin (`PerfilRol`) y muestra u oculta botones con `perfil.puede(Accion.GESTIONAR_USUARIOS)`. La ruta `administracion` ya está en `Rutas`, pero su pantalla todavía no existe: mientras tanto el administrador parte en Historial.
 
 ## Resumen de endpoints
 
@@ -532,6 +533,86 @@ Solo ADMINISTRADOR. Elimina la cuenta y sus códigos de recuperación.
 | Administración | `GET /api/usuarios`, `GET /api/roles`, `PATCH .../rol`, `PATCH .../activo`, `DELETE ...` | Solo si `permisos` contiene `GESTIONAR_USUARIOS`. Lista con filtro por rol y por activo. En la fila del propio administrador, ocultar o deshabilitar cambiar rol, bloquear y eliminar |
 
 En cualquier pantalla con token: **401 → borrar la sesión y volver al login**.
+
+---
+
+## Para las pantallas (Daniel)
+
+Los ViewModels ya están listos en `app/.../viewmodel/`. La pantalla solo lee el `uiState` con `collectAsState()` y llama a sus funciones: no llama a Retrofit ni valida.
+
+Reglas comunes:
+
+- `errores: Map<CampoCuenta, String>` trae el mensaje que va debajo de cada campo (`isError` y `supportingText`). Se borra solo cuando el usuario escribe en ese campo.
+- `error: String?` es el mensaje general: un 409, un 403, "No se pudo conectar con el servidor de usuarios" o un error del servidor sin campo.
+- `cargando`, `guardando`, `cambiandoClave` y `procesandoId` sirven para deshabilitar botones o mostrar un indicador.
+- `mensaje: String?` es una confirmación para un Snackbar. Después de mostrarla se llama a `mensajeMostrado()`.
+- Los mensajes del servidor llegan sin tildes (por ejemplo "El codigo no es correcto"). La validación local sí tiene tildes.
+- Si el servidor responde 401, la sesión se cierra sola y `AppNavegacion` vuelve al login. La pantalla no tiene que hacer nada.
+- Las rutas ya están en `Rutas`: `REGISTRO`, `RECUPERAR_CLAVE`, `RESTABLECER_CLAVE`, `PERFIL` y `ADMINISTRACION`. Falta agregarlas al `NavHost` con su pantalla.
+- La barra superior es `ui/components/BarraSesion.kt` y ya tiene el título de estas pantallas y la flecha de volver en Perfil, Registro y Recuperar. El ícono de perfil aparece solo cuando `Rutas.PERFIL` está en el `NavHost`: al agregar `composable(Rutas.PERFIL)`, aparece sin tocar nada más.
+- Para pasar del login a otra pantalla se pueden agregar enlaces en `LoginScreen` cuando las pantallas existan. Hoy no tiene enlaces.
+
+`CampoCuenta`: `NOMBRE_USUARIO`, `NOMBRE_COMPLETO`, `CORREO`, `CLAVE` (la clave nueva), `CONFIRMACION`, `CODIGO` y `CLAVE_ACTUAL`.
+
+### Login (ya existe: `LoginScreen`)
+
+| | |
+|---|---|
+| ViewModel | `LoginViewModel` (se crea en `AquaSampleApp` y lo comparten todas las pantallas) |
+| UiState | `usuario`, `clave`, `cargando`, `restaurando`, `error`, `usuarioActual` |
+| Funciones | `onUsuarioChange`, `onClaveChange`, `iniciarSesion()`, `cerrarSesion()` |
+| Errores | "Ingresa usuario y contraseña", "Usuario o clave incorrectos", "Tu cuenta esta bloqueada. Contacta a un administrador", sin conexión |
+| Navegación | Cuando `usuarioActual` deja de ser null, va a `Rutas.inicioDe(usuarioActual.rol)` |
+
+Después del registro se puede llamar a `loginViewModel.onUsuarioChange(cuenta.nombreUsuario)` para dejar el usuario escrito.
+
+### Registro (`Rutas.REGISTRO`)
+
+| | |
+|---|---|
+| ViewModel | `RegistroViewModel` |
+| UiState | `nombreUsuario`, `nombreCompleto`, `correo`, `clave`, `confirmacion`, `errores`, `error`, `cargando`, `cuentaCreada` |
+| Funciones | `onNombreUsuarioChange`, `onNombreCompletoChange`, `onCorreoChange`, `onClaveChange`, `onConfirmacionChange`, `registrar()`, `registroMostrado()` |
+| Errores de campo | Los de [validaciones](#validaciones-de-los-campos) y "Las claves no coinciden" |
+| Errores generales | "El nombre de usuario ya existe", "El correo ya esta registrado" (409), sin conexión |
+| Navegación | Cuando `cuentaCreada` no es null: volver a `Rutas.LOGIN` y llamar a `registroMostrado()` |
+
+### Recuperar y restablecer (`Rutas.RECUPERAR_CLAVE` y `Rutas.RESTABLECER_CLAVE`)
+
+Las dos pantallas usan el **mismo** `RecuperarClaveViewModel`, así el correo queda escrito. Se crea con `viewModel(navController.getBackStackEntry(Rutas.RECUPERAR_CLAVE))` o se declara arriba del NavHost, como `LoginViewModel`.
+
+| | |
+|---|---|
+| UiState | `correo`, `codigo`, `nuevaClave`, `confirmacion`, `errores`, `error`, `cargando`, `mensaje`, `codigoDemo`, `codigoSolicitado`, `claveRestablecida` |
+| Recuperar | `onCorreoChange`, `solicitarCodigo()`. Mostrar `mensaje` y, si `codigoDemo` no es null, "Código de demostración: 461803" |
+| Restablecer | `onCodigoChange`, `onNuevaClaveChange`, `onConfirmacionChange`, `restablecer()` |
+| Errores | "El código debe tener 6 dígitos", reglas de la clave, "El codigo no es correcto", "El codigo vencio. Solicita uno nuevo", "Demasiados intentos fallidos. Solicita un codigo nuevo" |
+| Navegación | `codigoSolicitado` → ir a Restablecer. `claveRestablecida` → volver al login. Después de navegar, llamar a `navegacionHecha()` |
+
+### Perfil (`Rutas.PERFIL`)
+
+| | |
+|---|---|
+| ViewModel | `PerfilViewModel` (al crearse llama a `GET /me`) |
+| UiState | `cuenta` (código, usuario, rol y `cuenta.permisos`), `cargando`, `nombreCompleto`, `correo`, `guardando`, `claveActual`, `nuevaClave`, `confirmacion`, `cambiandoClave`, `errores`, `error`, `mensaje` |
+| Funciones | `cargar()` (reintentar), `onNombreCompletoChange`, `onCorreoChange`, `guardarPerfil()`, `onClaveActualChange`, `onNuevaClaveChange`, `onConfirmacionChange`, `cambiarClave()`, `mensajeMostrado()` |
+| Errores | "El correo ya esta registrado" (409), "La clave actual no es correcta", "La nueva clave debe ser distinta de la actual", sin conexión |
+| Cerrar sesión | `loginViewModel.cerrarSesion()` y navegar a `Rutas.LOGIN`, igual que el botón de la barra superior |
+
+Sin conexión, `cuenta` queda en null, pero `nombreCompleto` y `correo` muestran los datos guardados en la sesión.
+
+### Administración (`Rutas.ADMINISTRACION`)
+
+| | |
+|---|---|
+| ViewModel | `AdministracionViewModel` (al crearse lista los usuarios) |
+| UiState | `usuarios`, `filtroRol`, `filtroActivo`, `cargando`, `procesandoId`, `error`, `mensaje` |
+| Funciones | `cambiarFiltroRol(rol?)`, `cambiarFiltroActivo(activo?)`, `cambiarRol(cuenta, rol)`, `cambiarActivo(cuenta, activo)`, `eliminar(cuenta)`, `puedeModificar(cuenta)`, `cargar()`, `mensajeMostrado()`, `errorMostrado()` |
+| Selector de rol | `rolesDisponibles` (y `rol.etiqueta` para el texto) |
+| Errores | "No puedes cambiar tu propio rol...", "Debe quedar al menos un administrador activo" (409), "No existe el usuario con id N" (404), "Tu rol no tiene permiso para gestionar usuarios", sin conexión |
+| Navegación | Es la pantalla inicial del administrador. Al agregarla al NavHost, borrar el `if` marcado como TEMPORAL en `Rutas.inicioDe` |
+
+En la fila donde `puedeModificar(cuenta)` es false (la propia), ocultar cambiar rol, bloquear y eliminar. Antes de `eliminar`, pedir confirmación nombrando al usuario.
 
 ---
 
