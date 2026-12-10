@@ -3,6 +3,8 @@ package com.aquasample.usuarios;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -181,6 +183,8 @@ class FlujoUsuariosIntegracionTest {
                 .andExpect(jsonPath("$.activo").value(true));
     }
 
+    // ---------- Nombres de operadores ----------
+
     /**
      * Registra una cuenta propia de la prueba (no depende de las claves de los usuarios demo) y le da el rol.
      * La prueba la elimina al final con [eliminar], para no cambiar los conteos de las otras pruebas.
@@ -195,8 +199,50 @@ class FlujoUsuariosIntegracionTest {
         return token;
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"OPERADOR", "SUPERVISOR", "ANALISTA", "ADMINISTRADOR"})
+    void nombres_cualquierRolConToken_veCodigoYNombreSinDatosDeLaCuenta(String rol) throws Exception {
+        String token = cuentaConRol("nombres" + rol.toLowerCase(), rol);
+        try {
+            verNombres(token);
+        } finally {
+            eliminar(token);
+        }
+    }
+
     private void eliminar(String token) throws Exception {
         mvc.perform(conToken(delete("/api/usuarios/" + idDe(token)), login("admin1", "1234"))).andExpect(status().isNoContent());
+    }
+
+    private void verNombres(String token) throws Exception {
+        mvc.perform(conToken(get("/api/usuarios/nombres"), token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.codigo == 'U1')].nombreCompleto", hasItem("Operador Demo 01")))
+                .andExpect(jsonPath("$[?(@.codigo == 'U4')].nombreCompleto", hasItem("Analista Demo")))
+                .andExpect(jsonPath("$[0].*", hasSize(2)))
+                .andExpect(jsonPath("$[*].correo", hasSize(0)))
+                .andExpect(jsonPath("$[*].rol", hasSize(0)))
+                .andExpect(jsonPath("$[*].activo", hasSize(0)));
+    }
+
+    @Test
+    void nombres_sinToken_da401() throws Exception {
+        mvc.perform(get("/api/usuarios/nombres")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void nombres_incluyeALosBloqueados() throws Exception {
+        enviar(post("/api/auth/registro"), """
+                {"nombreUsuario":"nombre1","nombreCompleto":"Operador Bloqueado","correo":"nombre1@aquasample.test","clave":"Clave2026"}""")
+                .andExpect(status().isCreated());
+        String tokenBloqueado = login("nombre1", "Clave2026");
+        long id = idDe(tokenBloqueado);
+        enviar(conToken(patch("/api/usuarios/" + id + "/activo"), login("admin1", "1234")), "{\"activo\":false}")
+                .andExpect(status().isOk());
+
+        mvc.perform(conToken(get("/api/usuarios/nombres"), login("operador1", "1234")))
+                .andExpect(jsonPath("$[?(@.codigo == 'U" + id + "')].nombreCompleto", hasItem("Operador Bloqueado")));
+        mvc.perform(conToken(delete("/api/usuarios/" + id), login("admin1", "1234"))).andExpect(status().isNoContent());
     }
 
     // ---------- Fechas ----------

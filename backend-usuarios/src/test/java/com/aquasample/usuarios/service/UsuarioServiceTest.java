@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -73,6 +74,26 @@ class UsuarioServiceTest {
 
     private static SesionUsuario sesion(Usuario u) {
         return new SesionUsuario(u.getId(), u.getCodigo(), u.getNombreUsuario(), u.getRol());
+    }
+
+    // ---------- Nombres ----------
+
+    @ParameterizedTest
+    @EnumSource(Rol.class)
+    void nombres_cualquierRolVeTodosInclusoLosBloqueados(Rol rol) {
+        Usuario actor = agregar(9L, "actor", rol);
+        Usuario bloqueado = agregar(7L, "bloqueado", Rol.OPERADOR);
+        bloqueado.setActivo(false);
+        when(usuarios.findAll(any(Sort.class))).thenReturn(base);
+
+        assertThat(servicio.nombres(sesion(actor))).hasSize(base.size()).contains(bloqueado, admin);
+    }
+
+    @Test
+    void nombres_conCuentaBloqueada_da403YNoLeeLaLista() {
+        operador.setActivo(false);
+        assertThatThrownBy(() -> servicio.nombres(sesion(operador))).isInstanceOf(CuentaBloqueadaException.class);
+        verify(usuarios, never()).findAll(any(Sort.class));
     }
 
     // ---------- Quien llama ----------

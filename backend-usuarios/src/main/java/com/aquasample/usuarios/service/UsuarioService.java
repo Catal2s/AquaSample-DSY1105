@@ -16,6 +16,7 @@ import com.aquasample.usuarios.repository.CodigoRecuperacionRepository;
 import com.aquasample.usuarios.repository.UsuarioRepository;
 import com.aquasample.usuarios.security.SesionUsuario;
 import com.aquasample.usuarios.util.Fechas;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,6 +62,17 @@ public class UsuarioService {
                     + accion.descripcion());
         }
         return actor;
+    }
+
+    // ---------- Nombres (todos los roles) ----------
+
+    /**
+     * Codigo y nombre de todos los usuarios, tambien los bloqueados: sus muestras siguen existiendo.
+     * Lo pide cualquier rol que pueda consultar el historial, para mostrar quien registro cada muestra.
+     */
+    public List<Usuario> nombres(SesionUsuario sesion) {
+        exigir(sesion, Accion.CONSULTAR_HISTORIAL);
+        return usuarios.findAll(Sort.by("id"));
     }
 
     // ---------- Perfil propio ----------

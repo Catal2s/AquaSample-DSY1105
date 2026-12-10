@@ -52,12 +52,15 @@ El `codigo` (U1, U2...) es el mismo `operadorId` que usan las muestras, por eso 
 | GET | `/api/usuarios/me` | Con token, todos los roles | 200, 401, 403 |
 | PUT | `/api/usuarios/me` | Con token, todos los roles | 200, 400, 401, 403, 409 |
 | POST | `/api/usuarios/me/clave` | Con token, todos los roles | 200, 400, 401, 403 |
+| GET | `/api/usuarios/nombres` | Con token, todos los roles (`CONSULTAR_HISTORIAL`) | 200, 401, 403 |
 | GET | `/api/usuarios?rol=&activo=` | ADMINISTRADOR | 200, 400, 401, 403 |
 | PATCH | `/api/usuarios/{id}/rol` | ADMINISTRADOR | 200, 400, 401, 403, 404, 409 |
 | PATCH | `/api/usuarios/{id}/activo` | ADMINISTRADOR | 200, 400, 401, 403, 404, 409 |
 | DELETE | `/api/usuarios/{id}` | ADMINISTRADOR | 204, 400, 401, 403, 404, 409 |
 
 **Fechas:** `expiraEn`, `creadoEn` y `actualizadoEn` se envían en ISO-8601 UTC con `Z` (`2026-12-10T06:59:20Z`), así la app no depende de la zona horaria del servidor ni del teléfono. `expiraEn` es el mismo instante que el `exp` del token. La base guarda las fechas en UTC (`Fechas.ahora(reloj)`). La `fecha` de los errores se deja sin zona, igual que en `backend/`, para que los dos servicios tengan el mismo formato de error.
+
+`/api/usuarios/nombres` devuelve solo `codigo` y `nombreCompleto` de todos los usuarios (también los bloqueados) para que la app muestre quién registró cada muestra. No incluye correo, rol, estado ni id.
 
 El contrato completo, con JSON de ejemplo y todos los mensajes de error, está en [docs/API_USUARIOS.md](../docs/API_USUARIOS.md).
 
@@ -93,14 +96,14 @@ En `src/main/resources/application.properties`:
 .\mvnw.cmd test
 ```
 
-131 pruebas:
+145 pruebas:
 
 - `PerfilRolTest`: los permisos y la pantalla inicial de cada rol, usando la referencia abstracta.
 - `JwtServiceTest`: contenido del token, vencimiento a las 8 horas (`expiraEn` es el mismo instante que el `exp`), token alterado, otro secreto y secreto corto.
 - `AuthServiceTest`: registro (válido, duplicado), login (correcto, clave incorrecta, usuario inexistente, bloqueado) y recuperación (código cifrado con BCrypt, válido, vencido, usado, intentos, correo inexistente).
-- `UsuarioServiceTest`: perfil, cambio de clave, permisos de administración por rol y las reglas del administrador (incluida "siempre queda un administrador activo").
-- `AuthControllerTest`, `UsuarioControllerTest`, `RolControllerTest`: validaciones, 401, 403, 404, 409 y formato de error (MockMvc, servicios simulados).
-- `FlujoUsuariosIntegracionTest`: todo real (H2 en memoria, BCrypt, JWT): registro → login → perfil → recuperar → restablecer → login, la administración y el formato de las fechas (UTC con `Z`, `expiraEn` igual al `exp` del token).
+- `UsuarioServiceTest`: perfil, cambio de clave, lista de nombres (todos los roles, incluye bloqueados), permisos de administración por rol y las reglas del administrador (incluida "siempre queda un administrador activo").
+- `AuthControllerTest`, `UsuarioControllerTest`, `RolControllerTest`: validaciones, 401, 403, 404, 409, formato de error y que `/nombres` traiga solo `codigo` y `nombreCompleto` (MockMvc, servicios simulados).
+- `FlujoUsuariosIntegracionTest`: todo real (H2 en memoria, BCrypt, JWT): registro → login → perfil → recuperar → restablecer → login, la administración, `/nombres` con un token de cada rol (y 401 sin token) y el formato de las fechas (UTC con `Z`, `expiraEn` igual al `exp` del token).
 - `IntentosCodigoIntegracionTest`: contra la base H2 real, que el código quede guardado como hash BCrypt, que sirva una sola vez, que los intentos fallidos se guarden y que tras 5 intentos el código correcto ya no sirva. También que un dato repetido en la base se reconozca como restricción única (409).
 
 Las pruebas usan una base en memoria: no crean la carpeta `data/`.

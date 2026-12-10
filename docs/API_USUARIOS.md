@@ -18,7 +18,7 @@ Microservicio de usuarios (Spring Boot, carpeta `backend-usuarios/`). Maneja reg
 - [Formato de error](#formato-de-error)
 - [Validaciones de los campos](#validaciones-de-los-campos)
 - [Objeto Usuario](#objeto-usuario)
-- Endpoints: [registro](#post-apiauthregistro) · [login](#post-apiauthlogin) · [recuperar](#post-apiauthrecuperar) · [restablecer](#post-apiauthrestablecer) · [roles](#get-apiroles) · [mi perfil](#get-apiusuariosme) · [editar perfil](#put-apiusuariosme) · [cambiar clave](#post-apiusuariosmeclave) · [listar](#get-apiusuarios) · [cambiar rol](#patch-apiusuariosidrol) · [bloquear](#patch-apiusuariosidactivo) · [eliminar](#delete-apiusuariosid)
+- Endpoints: [registro](#post-apiauthregistro) · [login](#post-apiauthlogin) · [recuperar](#post-apiauthrecuperar) · [restablecer](#post-apiauthrestablecer) · [roles](#get-apiroles) · [mi perfil](#get-apiusuariosme) · [editar perfil](#put-apiusuariosme) · [cambiar clave](#post-apiusuariosmeclave) · [nombres](#get-apiusuariosnombres) · [listar](#get-apiusuarios) · [cambiar rol](#patch-apiusuariosidrol) · [bloquear](#patch-apiusuariosidactivo) · [eliminar](#delete-apiusuariosid)
 - [Qué pantalla usa cada endpoint](#qué-pantalla-usa-cada-endpoint)
 
 ## Token y sesión
@@ -67,6 +67,7 @@ Los permisos y la pantalla inicial vienen en el login y en `/me`, así la app no
 | GET | `/api/usuarios/me` | Con token (todos) | 200, 401, 403 |
 | PUT | `/api/usuarios/me` | Con token (todos) | 200, 400, 401, 403, 409 |
 | POST | `/api/usuarios/me/clave` | Con token (todos) | 200, 400, 401, 403 |
+| GET | `/api/usuarios/nombres` | Con token (todos, permiso `CONSULTAR_HISTORIAL`) | 200, 401, 403 |
 | GET | `/api/usuarios` | ADMINISTRADOR | 200, 400, 401, 403 |
 | PATCH | `/api/usuarios/{id}/rol` | ADMINISTRADOR | 200, 400, 401, 403, 404, 409 |
 | PATCH | `/api/usuarios/{id}/activo` | ADMINISTRADOR | 200, 400, 401, 403, 404, 409 |
@@ -404,6 +405,38 @@ El token sigue sirviendo después del cambio.
 | `La nueva clave debe ser distinta de la actual` |
 
 > La clave actual incorrecta responde **400, no 401**, para que la app no confunda el error con una sesión vencida.
+
+## GET /api/usuarios/nombres
+
+Con token. Lo pueden usar los 4 roles: pide el permiso `CONSULTAR_HISTORIAL`, que tienen todos. Sirve para mostrar **quién registró cada muestra**: el `operadorId` de una muestra es el `codigo` del usuario.
+
+Devuelve **todos** los usuarios ordenados por `id`, también los bloqueados (sus muestras siguen existiendo). Trae **solo** `codigo` y `nombreCompleto`: nada de correo, rol, estado ni id.
+
+```
+GET /api/usuarios/nombres
+Authorization: Bearer eyJhbGciOiJIUzM4NCJ9...
+```
+
+**200 OK**
+
+```json
+[
+  {"codigo": "U1", "nombreCompleto": "Operador Demo 01"},
+  {"codigo": "U2", "nombreCompleto": "Operador Demo 02"},
+  {"codigo": "U3", "nombreCompleto": "Supervisor Demo"},
+  {"codigo": "U4", "nombreCompleto": "Analista Demo"},
+  {"codigo": "U5", "nombreCompleto": "Administrador Demo"}
+]
+```
+
+**Errores**
+
+| Código | Cuándo |
+|---|---|
+| 401 | Sin token, o token inválido o vencido |
+| 403 | La cuenta está bloqueada (`Tu cuenta esta bloqueada. Contacta a un administrador`) |
+
+> La app guarda la lista en el teléfono para mostrar los nombres sin conexión. Si un código no está en la lista (por ejemplo, un usuario creado después), muestra el código.
 
 ## GET /api/usuarios
 
