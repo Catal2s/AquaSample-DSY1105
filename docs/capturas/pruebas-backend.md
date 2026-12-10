@@ -6,7 +6,7 @@ Evidencia de que la app sincroniza las muestras con el backend propio (Spring Bo
 - **Fecha:** 24-11-2026
 - **Rama:** `feature/evidencia-backend`
 - **Dispositivo:** teléfono Android físico (Android 16, API 36) conectado por USB
-- **Backend:** `backend/` ejecutado en el PC con `SERVER_PORT=8081`; el teléfono llega a él con `adb reverse tcp:8081 tcp:8081` (`backend.url=http://localhost:8081/` en `local.properties`)
+- **Backend:** `backend/` ejecutado en el PC con `SERVER_PORT=8081`; el teléfono llega a él con `adb reverse tcp:8081 tcp:8081` (`backend.url=http://localhost:8081/` en `local.properties`). Se usó el 8081 porque el 8080 estaba ocupado en ese PC y el microservicio de usuarios todavía no existía; hoy el 8081 es de usuarios y el backend de muestras se levanta en el 8080 (o en el 8082 si el 8080 está ocupado)
 - **Usuario:** `operador1` (Operador Demo 01, datos ficticios)
 
 ## Resultados
