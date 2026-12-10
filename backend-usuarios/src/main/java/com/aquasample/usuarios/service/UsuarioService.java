@@ -15,12 +15,12 @@ import com.aquasample.usuarios.model.Usuario;
 import com.aquasample.usuarios.repository.CodigoRecuperacionRepository;
 import com.aquasample.usuarios.repository.UsuarioRepository;
 import com.aquasample.usuarios.security.SesionUsuario;
+import com.aquasample.usuarios.util.Fechas;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -78,7 +78,7 @@ public class UsuarioService {
         }
         u.setNombreCompleto(datos.nombreCompleto().trim());
         u.setCorreo(correo);
-        u.setActualizadoEn(LocalDateTime.now(reloj));
+        u.setActualizadoEn(Fechas.ahora(reloj));
         return usuarios.save(u);
     }
 
@@ -92,7 +92,7 @@ public class UsuarioService {
             throw new DatoInvalidoException("La nueva clave debe ser distinta de la actual");
         }
         u.setClaveHash(encoder.encode(datos.nuevaClave()));
-        u.setActualizadoEn(LocalDateTime.now(reloj));
+        u.setActualizadoEn(Fechas.ahora(reloj));
         usuarios.save(u);
     }
 
@@ -118,7 +118,7 @@ public class UsuarioService {
             exigirOtroAdministradorActivo(objetivo);
         }
         objetivo.setRol(nuevoRol);
-        objetivo.setActualizadoEn(LocalDateTime.now(reloj));
+        objetivo.setActualizadoEn(Fechas.ahora(reloj));
         return usuarios.save(objetivo);
     }
 
@@ -138,7 +138,7 @@ public class UsuarioService {
             }
         }
         objetivo.setActivo(activo);
-        objetivo.setActualizadoEn(LocalDateTime.now(reloj));
+        objetivo.setActualizadoEn(Fechas.ahora(reloj));
         return usuarios.save(objetivo);
     }
 

@@ -11,8 +11,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.time.Instant;
+import java.util.Base64;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -29,6 +34,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:usuarios-test;DB_CLOSE_DELAY=-1")
 @AutoConfigureMockMvc
 class FlujoUsuariosIntegracionTest {
+
+    /** ISO-8601 en UTC con Z y sin fracciones: 2026-12-10T06:59:20Z */
+    private static final String PATRON = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z";
 
     @Autowired
     private MockMvc mvc;
@@ -171,6 +179,44 @@ class FlujoUsuariosIntegracionTest {
         mvc.perform(conToken(get("/api/usuarios/me"), admin))
                 .andExpect(jsonPath("$.rol").value("ADMINISTRADOR"))
                 .andExpect(jsonPath("$.activo").value(true));
+    }
+
+    /**
+     * Registra una cuenta propia de la prueba (no depende de las claves de los usuarios demo) y le da el rol.
+     * La prueba la elimina al final con [eliminar], para no cambiar los conteos de las otras pruebas.
+     */
+    private String cuentaConRol(String nombreUsuario, String rol) throws Exception {
+        enviar(post("/api/auth/registro"), "{\"nombreUsuario\":\"" + nombreUsuario + "\",\"nombreCompleto\":\"Cuenta "
+                + nombreUsuario + "\",\"correo\":\"" + nombreUsuario + "@aquasample.test\",\"clave\":\"Clave2026\"}")
+                .andExpect(status().isCreated());
+        String token = login(nombreUsuario, "Clave2026");
+        enviar(conToken(patch("/api/usuarios/" + idDe(token) + "/rol"), login("admin1", "1234")), "{\"rol\":\"" + rol + "\"}")
+                .andExpect(status().isOk());
+        return token;
+    }
+
+    private void eliminar(String token) throws Exception {
+        mvc.perform(conToken(delete("/api/usuarios/" + idDe(token)), login("admin1", "1234"))).andExpect(status().isNoContent());
+    }
+
+    // ---------- Fechas ----------
+
+    @Test
+    void lasFechasVanEnUtcConZYExpiraEnCalzaConElToken() throws Exception {
+        String tokenPrueba = cuentaConRol("fechas1", "ANALISTA");
+        String respuesta = enviar(post("/api/auth/login"), "{\"usuario\":\"fechas1\",\"clave\":\"Clave2026\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.expiraEn").value(matchesPattern(PATRON)))
+                .andExpect(jsonPath("$.usuario.creadoEn").value(matchesPattern(PATRON)))
+                .andExpect(jsonPath("$.usuario.actualizadoEn").value(matchesPattern(PATRON)))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode login = json.readTree(respuesta);
+
+        // expiraEn es el mismo instante que el exp del token (segundos desde 1970, UTC)
+        String carga = login.get("token").asText().split("[.]")[1];
+        long exp = json.readTree(Base64.getUrlDecoder().decode(carga)).get("exp").asLong();
+        assertThat(Instant.parse(login.get("expiraEn").asText())).isEqualTo(Instant.ofEpochSecond(exp));
+        eliminar(tokenPrueba);
     }
 
     @Test
