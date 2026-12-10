@@ -24,12 +24,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.example.aquasample.BuildConfig
+import com.example.aquasample.R
 import com.example.aquasample.ui.navigation.Rutas
 import com.example.aquasample.viewmodel.LoginViewModel
 
@@ -110,10 +113,15 @@ fun LoginScreen(loginViewModel: LoginViewModel, navController: NavController) {
             }
         }
 
-        Text(
-            text = "Usuarios de prueba: operador1, operador2, supervisor1, analista1 o admin1 (clave 1234).\nEl rol lo entrega el servidor de usuarios.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        // Usuarios demo y su clave: solo en debug. En la release el texto ni siquiera
+        // está en la APK (el recurso solo tiene contenido en src/debug).
+        val avisoPrueba = stringResource(R.string.aviso_usuarios_prueba)
+        if (BuildConfig.DEBUG && avisoPrueba.isNotBlank()) {
+            Text(
+                text = avisoPrueba,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
